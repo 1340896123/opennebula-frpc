@@ -4,7 +4,7 @@
 
 ![隧道管理](docs/dashboard.png)
 
-[新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [验证记录](docs/verification.md)
+[首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [验证记录](docs/verification.md)
 
 ## 在本机体验
 
