@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenNebula virtual router tunnel console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=onetunnel
+Group=onetunnel
+WorkingDirectory=/opt/one-tunnel
+Environment=TUNNEL_CONFIG=/etc/one-tunnel/controller.toml
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/one-tunnel/.venv/bin/uvicorn console.app:create_app --factory --host 127.0.0.1 --port 9304 --workers 1
+StateDirectory=one-tunnel
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

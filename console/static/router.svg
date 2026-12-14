@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 114" fill="none" stroke-linejoin="round">
+<defs>
+<linearGradient id="top" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#6ccaff"/><stop offset=".48" stop-color="#3797ff"/><stop offset="1" stop-color="#1966f5"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#91c1ff"/><stop offset=".46" stop-color="#bdd9ff"/><stop offset=".52" stop-color="#83b1f5"/><stop offset="1" stop-color="#5289df"/></linearGradient>
+<linearGradient id="dark"><stop stop-color="#428ef9"/><stop offset=".5" stop-color="#2363d9"/><stop offset="1" stop-color="#104eac"/></linearGradient>
+<path id="rim" d="M12 35H132V49Q132 52 128 54L79 80Q72 84 65 80L16 54Q12 52 12 49Z"/>
+<path id="face" d="M16 30 65 4Q72 0 79 4L128 30Q136 35 128 40L79 66Q72 70 65 66L16 40Q8 35 16 30Z"/>
+<path id="lights" d="M23 51 26 52.5M32 55.5 35 57M41 60 44 61.5M50 64.5 53 66" stroke-width="3" stroke-linecap="round"/>
+<path id="port" d="M88 64 94 61V66L88 69Z" fill="#103887" stroke="#a4ceff"/>
+</defs>
+<use href="#face" y="43" fill="#97c6fa" opacity=".28"/>
+<use href="#rim" y="22" fill="url(#edge)"/>
+<use href="#face" y="22" fill="#e8f6ff" stroke="#9cbfff"/>
+<use href="#lights" y="21" stroke="#fff"/>
+<use href="#rim" y="15" fill="url(#dark)"/>
+<use href="#face" y="15" fill="#fff"/>
+<use href="#rim" y="9" fill="url(#edge)"/>
+<use href="#face" y="9" fill="#cfefff" stroke="#91b8ff"/>
+<use href="#rim" y="4" fill="url(#dark)"/>
+<use href="#face" y="4" fill="url(#top)" stroke="#b1e7ff" stroke-width="1.5"/>
+<use href="#lights" y="2" stroke="#78fff4"/>
+<use href="#port" y="4"/><use href="#port" x="10" y="-1.5"/><use href="#port" x="20" y="-7"/>
+<g stroke="#fff" stroke-width="3.5" stroke-linecap="round">
+<path d="m43 39h21m-9-5 9 5-9 5m46-5H80m9-5-9 5 9 5"/>
+<path d="M72 34V23l-9 5m9-5 9 5M72 44V55l-9-5m9 5 9-5"/>
+</g></svg>

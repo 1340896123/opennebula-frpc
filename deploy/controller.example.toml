@@ -1,0 +1,20 @@
+# 管理节点使用专门的只读盘点账户，文件内容为 username:token
+endpoint = "http://127.0.0.1:2633/RPC2"
+# xmlrpc_ca = "/etc/one-tunnel/oned-ca.pem"
+auth_file = "/etc/one-tunnel/inventory.auth"
+database = "/var/lib/one-tunnel/live.sqlite3"
+cookie_path = "/one-tunnel/"
+
+# 每个路由器单独一段。这里所有 ID、网段、域名均为示例。
+[[routers]]
+id = 12
+member_id = 72
+owner = 7
+operators = [7]
+vm_owners = [7]
+networks = { "24" = "10.24.0.0/24" }
+server = "edge.example.com"
+port_min = 20000
+port_max = 29999
+domain_suffix = "apps.example.com"
+agent_sha256 = "REPLACE_WITH_SHA256_OF_AGENT_KEY"

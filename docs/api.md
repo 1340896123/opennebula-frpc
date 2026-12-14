@@ -1,0 +1,66 @@
+# REST API
+
+生产示例基址为 `https://cloud.example.com/one-tunnel/`。下表中的路径都相对于基址。浏览器中可在右上角打开 API 文档。机器可读定义在 `api/openapi.json`。使用 JSON 请求体，写请求还须发送 `X-One-Tunnel: 1`。服务端不会把 OpenNebula 盘点凭证、代理密钥或 frps 令牌返回给浏览器。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| POST | api/session?api_token=true | 用 username 和 token 建立一小时会话，返回 bearer 与 expires_in |
+| DELETE | api/session | 注销当前会话 |
+| GET | api/state | 返回 user、uid、demo 和已授权的 routers，附带 targets、rules、events 以及代理状态 |
+| GET | api/state?refresh=true | 强制从 OpenNebula 刷新资源 |
+| POST | api/routers/{rid}/tunnels | 新建，成功返回 201、隧道 id 和 version |
+| PUT | api/routers/{rid}/tunnels/{tid}?version={version} | 全量编辑 |
+| PATCH | api/routers/{rid}/tunnels/{tid}?version={version} | 只修改 enabled |
+| DELETE | api/routers/{rid}/tunnels/{tid}?version={version} | 删除规则并释放管理端的公网入口 |
+| POST | api/routers/{rid}/sync | 路由器专用。代理通过单独的 Bearer 密钥上报状态并拉取本路由器的代理列表 |
+
+## 从 Python 调用
+
+以下示例只读取并展示可用资源。把 base 换成实际 HTTPS 地址，令牌使用对应 OpenNebula 用户的有效登录令牌部分。若凭证为 username:token 格式，分开填写两部分。独立 UI 省略 api_token 查询参数，使用 Secure、HttpOnly、SameSite=Strict Cookie。
+
+```python
+from getpass import getpass
+import httpx
+
+base = "https://cloud.example.com/one-tunnel/"
+with httpx.Client(base_url=base, headers={"X-One-Tunnel": "1"}, timeout=30) as client:
+    auth = client.post("api/session?api_token=true", json={
+        "username": input("OpenNebula 用户名 "),
+        "token": getpass("OpenNebula 登录令牌 ")
+    })
+    auth.raise_for_status()
+    client.headers["Authorization"] = "Bearer " + auth.json()["bearer"]
+    resources = client.get("api/state?refresh=true")
+    resources.raise_for_status()
+    for router in resources.json()["routers"]:
+        print(router["id"], router["name"], router["targets"])
+    client.delete("api/session").raise_for_status()
+```
+
+## 规则内容
+
+以真实返回的 targets 元素填写 vm_id、nic_id 和 ip。客户端不能指定任意目标地址。下面的请求体先保存一条停用的 TCP 规则。
+
+```json
+{
+  "name": "业务应用",
+  "vm_id": 120,
+  "nic_id": 0,
+  "ip": "10.24.0.11",
+  "protocol": "tcp",
+  "local_port": 8080,
+  "remote_port": 28080,
+  "domain": "",
+  "enabled": false
+}
+```
+
+TCP、UDP 使用 remote_port，domain 留空。HTTP、HTTPS 使用批准后缀下的一级域名，例如 `app.apps.example.com`，此时 remote_port 传 null 或省略。端口为整数，enabled 为布尔值，省略 enabled 时默认启用。
+
+假设服务端返回 id 为 9、version 为 1，在确认访问策略后向 `api/routers/12/tunnels/9?version=1` 发送 PATCH，请求体为 `{"enabled":true}`。每次写入后使用返回的新版本号。收到 409 时重新读取资源，核对是否存在名称、入口、版本冲突或失效网卡。401 表示会话无效，403 表示未授权或缺少写请求头，422 表示字段不合规，503 表示 OpenNebula 调用失败。
+
+## 状态与敏感信息
+
+rules 的 status 为 running、pending、disabled 或 error。disabled 表示期望停用，实际下发是否已确认需同时看路由器的 synced 和 online。message 提供简短诊断。events 为该路由器最近 200 次变更。公网端口的可用性以真实 frps 注册结果为准，平台无法提前知道其他独立客户端的占用。
+
+代理每次上报 member_id、version、revision、status 和 error，服务端按 VR ID、成员 ID 和专用密钥进行授权。返回的 revision 是目标配置的 SHA-256 摘要，传输认证依赖 HTTPS 和代理密钥。代理只接受受支持协议、已批准的地址范围和端口，在本地补全 frps 身份信息。禁止将登录凭证和代理密钥混用。

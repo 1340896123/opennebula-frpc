@@ -1,0 +1,10 @@
+__pycache__/
+*.sqlite3*
+.venv/
+.ruff_cache/
+fireedge/build-7.4.1/
+fireedge/rebuilt/
+*.auth
+*.key
+*.token
+*.pem

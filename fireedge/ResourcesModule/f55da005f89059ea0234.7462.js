@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkResourcesModule=self.webpackChunkResourcesModule||[]).push([[7462],{87462:(e,n,r)=>{function s(){return s=Object.assign?Object.assign.bind():function(e){for(var n=1;n<arguments.length;n++){var r=arguments[n];for(var s in r)({}).hasOwnProperty.call(r,s)&&(e[s]=r[s])}return e},s.apply(null,arguments)}r.d(n,{Z:()=>s})}}]);

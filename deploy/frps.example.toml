@@ -1,0 +1,11 @@
+bindPort = 7000
+auth.method = "token"
+auth.tokenSource.type = "file"
+auth.tokenSource.file.path = "/etc/one-tunnel/frps.token"
+transport.tls.force = true
+transport.tls.certFile = "/etc/one-tunnel/edge-fullchain.pem"
+transport.tls.keyFile = "/etc/one-tunnel/edge-key.pem"
+allowPorts = [{start = 20000, end = 29999}]
+vhostHTTPPort = 80
+vhostHTTPSPort = 443
+log.level = "warn"

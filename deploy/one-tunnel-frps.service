@@ -1,0 +1,21 @@
+[Unit]
+Description=FRP public endpoint for OpenNebula
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=onetunnel
+Group=onetunnel
+ExecStart=/usr/local/bin/frps -c /etc/one-tunnel/frps.toml
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

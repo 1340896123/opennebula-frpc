@@ -1,0 +1,2 @@
+demo = true
+database = "demo.sqlite3"

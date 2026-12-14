@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+description="OpenNebula VR frpc supervisor"
+supervisor=supervise-daemon
+command="/usr/bin/python3"
+command_args="/opt/one-tunnel/router/agent.py /etc/one-tunnel/agent.toml"
+command_user="onetunnel:onetunnel"
+respawn_delay=5
+respawn_max=0
+output_log="/var/log/one-tunnel-vr.log"
+error_log="/var/log/one-tunnel-vr.log"
+
+depend() {
+    need net
+}
+
+start_pre() {
+    checkpath -d -m 0700 -o onetunnel:onetunnel /run/one-tunnel-vr
+    checkpath -f -m 0600 -o onetunnel:onetunnel /var/log/one-tunnel-vr.log
+}

@@ -1,0 +1,63 @@
+diff --git a/src/fireedge/etc/sunstone/views/admin/vrouter-tab.yaml b/src/fireedge/etc/sunstone/views/admin/vrouter-tab.yaml
+index 5d4f654..05d9a9d 100644
+--- a/src/fireedge/etc/sunstone/views/admin/vrouter-tab.yaml
++++ b/src/fireedge/etc/sunstone/views/admin/vrouter-tab.yaml
+@@ -52,6 +52,8 @@ info-tabs:
+         delete: true
+   vms:
+     enabled: true
++  tunnels:
++    enabled: true
+   nics:
+     enabled: true
+ 
+diff --git a/src/fireedge/src/modules/resources/VirtualRouter/Tabs/Tunnels/index.js b/src/fireedge/src/modules/resources/VirtualRouter/Tabs/Tunnels/index.js
+new file mode 100644
+index 0000000..41314e3
+--- /dev/null
++++ b/src/fireedge/src/modules/resources/VirtualRouter/Tabs/Tunnels/index.js
+@@ -0,0 +1,26 @@
++import PropTypes from 'prop-types'
++import { Component } from 'react'
++
++/**
++ * @param {object} props - Virtual router detail data
++ * @returns {Component} Router-scoped tunnel management console
++ */
++export const Tunnels = ({ data }) => {
++  const id = String(data?.vrouter?.ID ?? '')
++  if (!/^\d+$/.test(id)) return null
++
++  return (
++    <iframe
++      key={id}
++      title="内网穿透"
++      src={`/one-tunnel/?embed=1&router=${id}`}
++      style={{ border: 0, width: '100%', height: '100%', minHeight: 540 }}
++      referrerPolicy="no-referrer"
++      allow="clipboard-write"
++    />
++  )
++}
++
++Tunnels.propTypes = { data: PropTypes.object }
++Tunnels.id = 'tunnels'
++Tunnels.title = '内网穿透'
+diff --git a/src/fireedge/src/modules/resources/VirtualRouter/Tabs/index.js b/src/fireedge/src/modules/resources/VirtualRouter/Tabs/index.js
+index c172f71..628dea8 100644
+--- a/src/fireedge/src/modules/resources/VirtualRouter/Tabs/index.js
++++ b/src/fireedge/src/modules/resources/VirtualRouter/Tabs/index.js
+@@ -19,10 +19,11 @@ import { Info } from '@modules/resources/VirtualRouter/Tabs/Info'
+ import { Nics } from '@modules/resources/VirtualRouter/Tabs/Nics'
+ import { Selection } from '@modules/resources/VirtualRouter/Tabs/Selection'
+ import { Template } from '@modules/resources/VirtualRouter/Tabs/Template'
++import { Tunnels } from '@modules/resources/VirtualRouter/Tabs/Tunnels'
+ import { Vms } from '@modules/resources/VirtualRouter/Tabs/Vms'
+ 
+-export { AggregatedInfo, Info, Nics, Selection, Template, Vms }
++export { AggregatedInfo, Info, Nics, Selection, Template, Tunnels, Vms }
+ 
+-export const Single = [Info, Vms, Nics, Template]
++export const Single = [Info, Vms, Nics, Tunnels, Template]
+ 
+ export const Aggregated = [Selection, AggregatedInfo]

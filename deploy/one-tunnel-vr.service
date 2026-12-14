@@ -1,0 +1,22 @@
+[Unit]
+Description=OpenNebula VR frpc supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=onetunnel
+Group=onetunnel
+RuntimeDirectory=one-tunnel-vr
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/one-tunnel/router/agent.py /etc/one-tunnel/agent.toml
+KillMode=control-group
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
