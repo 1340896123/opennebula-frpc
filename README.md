@@ -4,7 +4,7 @@
 
 ![隧道管理](docs/dashboard.png)
 
-[首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [验证记录](docs/verification.md)
+[首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [Sunstone 会话复用](docs/sunstone-session.md) · [验证记录](docs/verification.md)
 
 ## 在本机体验
 
@@ -28,6 +28,6 @@ sh run-demo.sh
 
 数据流为 **外部访问者 → frps → TLS 隧道 → 虚拟路由器上的 frpc → 虚拟机服务**。HTTP 使用 Host 路由，HTTPS 根据 SNI 透传，由虚拟机服务提供目标域名证书。TCP、UDP 按独立公网端口转发。隧道传输加密不等于公网访问鉴权，应用仍需配置认证和访问控制。
 
-控制台只管理已存在的路由器、运行中的虚拟机和已获准的 IPv4 网卡。服务账户只读，规则不写回 OpenNebula 模板。授权粒度是控制台配置中的路由器操作员、虚拟机所有者及 VNet 白名单，不能用面板可见性代替授权。同一操作员能管理获授权路由器下所有纳入白名单的规则。独立登录与 Sunstone 会话分离。
+控制台只管理已存在的路由器、运行中的虚拟机和已获准的 IPv4 网卡。服务账户只读，规则不写回 OpenNebula 模板。授权粒度是控制台配置中的路由器操作员、虚拟机所有者及 VNet 白名单，不能用面板可见性代替授权。同一操作员能管理获授权路由器下所有纳入白名单的规则。默认采用独立登录；可选启用 [Sunstone 会话复用](docs/sunstone-session.md)，由服务端验证已有 HttpOnly 会话，独立页和内嵌页均无需再次输入账号密码。
 
 支持为多个 VR 分别指定一个成员实例。尚未实现 Keepalived 主备自动接管、多控制器集群和 IPv6。当前适用于单控制器、单 OpenNebula 区域。正式使用前请在实际 7.4.1 环境完成验收。

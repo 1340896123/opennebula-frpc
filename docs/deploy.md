@@ -87,7 +87,7 @@ systemctl enable --now one-tunnel
 curl -fsS http://127.0.0.1:9304/api/openapi.json > /dev/null
 ```
 
-systemd 将创建 /var/lib/one-tunnel。会话缓存在进程内，使用一个 worker。将 deploy/nginx.conf 中的限流区放入现有 Nginx 的 http 段，将相应 location 合并到现有 FireEdge HTTPS server 段，保留路径结尾斜线。该文件是分段示例，不能直接替换整个 nginx.conf。确认转发 Authorization 和 X-One-Tunnel。不要记录请求体或授权头。使用 `nginx -t` 校验通过后再 reload。通过 https://cloud.example.com/one-tunnel/ 登录。
+systemd 将创建 /var/lib/one-tunnel。会话缓存在进程内，使用一个 worker。将 deploy/nginx.conf 中的限流区放入现有 Nginx 的 http 段，将相应 location 合并到现有 FireEdge HTTPS server 段，保留路径结尾斜线。该文件是分段示例，不能直接替换整个 nginx.conf。确认转发 Authorization 和 X-One-Tunnel。不要记录请求体或授权头。使用 `nginx -t` 校验通过后再 reload。通过 https://cloud.example.com/one-tunnel/ 登录。默认使用独立控制台会话；需要复用已有 Sunstone 登录时，按 [Sunstone 会话复用](sunstone-session.md) 设置顶层 `fireedge_session_url`。
 
 ## 4. 虚拟路由器节点
 
@@ -142,7 +142,7 @@ info-tabs:
     enabled: true
 ```
 
-5. 在维护窗口重启 opennebula-fireedge 并刷新页面。选择单个虚拟路由器，打开“内网穿透”标签。该页从 data.vrouter.ID 取得上下文，通过 /one-tunnel/?embed=1&router=12 加载。参数只负责选中资源，权限仍由服务端校验。嵌入页的独立会话保存在页面内存，刷新或重新打开后可能需要重新登录。当前不复用 FireEdge JWT。
+5. 在维护窗口重启 opennebula-fireedge 并刷新页面。选择单个虚拟路由器，打开“内网穿透”标签。该页从 data.vrouter.ID 取得上下文，通过 /one-tunnel/?embed=1&router=12 加载。参数只负责选中资源，权限仍由服务端校验。默认独立模式下，嵌入页的会话保存在页面内存，刷新或重新打开后可能需要重新登录。启用 [Sunstone 会话复用](sunstone-session.md) 后，独立页和嵌入页自动使用同源已有会话，无需重新登录；身份仍由 FireEdge 服务端验证。
 6. 需要从源码重建时以普通构建用户在项目根目录运行 `sh fireedge/build.sh`。脚本下载并核对官方发布提交、应用补丁并单独构建 ResourcesModule，结果位于 fireedge/rebuilt。构建依赖 Git、Python 3、Node 和 npm，本次验证使用 Node 24。此构建不会替换线上文件。
 
 ## 6. 验收、运维与回滚
@@ -151,5 +151,5 @@ info-tabs:
 - 控制器约缓存 5 秒的盘点数据，增改规则前强制刷新。代理每轮结束后等 5 秒，回报上次状态并取得新计划。规则变更不等同于即时生效。代理报告的运行状态仅表示 frpc 注册状态，不能保证业务进程健康。无有效规则时代理保留心跳并停止 frpc。
 - 代理离线超过 25 秒时界面提示异常。代理遇到无权限、绑定失效或计划校验失败会停止受管 frpc。控制器持续不可用时，代理在超过 60 秒租期后的下次失败检查停止 frpc。紧急撤销时同时收紧公网防火墙，在实际节点检查监听状态。
 - 无法选到目标时检查 VM 状态、两个所有者白名单及三方共享的 NETWORK_ID。授权或 IP 改变时旧规则停止下发，需要重新编辑。时钟、DNS、CA、frps 端口冲突和网络策略是代理注册失败的常见原因。日志在 /var/log/one-tunnel-vr.log 或相应的 journalctl -u 服务日志。请自行设置日志轮转并保护审计数据。
-- 密钥轮换或配置变化后重启对应服务。备份 SQLite 时使用 SQLite 在线备份或先停止写入，限制备份文件权限。控制器重启后操作员需重新登录。
+- 密钥轮换或配置变化后重启对应服务。备份 SQLite 时使用 SQLite 在线备份或先停止写入，限制备份文件权限。独立登录模式下，控制器重启后操作员需重新登录；Sunstone 会话复用模式不创建独立控制台会话，重启控制器不会主动注销已有 Sunstone 会话。
 - 仅回滚 UI 时恢复两份 FireEdge 配置并重启 FireEdge，然后移除可选模块映射。此操作不会关闭已有隧道。完整下线应先停用规则，确认关闭后再停用路由器代理、专用 frps 和控制器，撤销令牌并恢复反向代理。保留数据库备份。

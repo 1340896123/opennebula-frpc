@@ -5,6 +5,11 @@ auth_file = "/etc/one-tunnel/inventory.auth"
 database = "/var/lib/one-tunnel/live.sqlite3"
 cookie_path = "/one-tunnel/"
 
+# 可选：复用同源 Sunstone 的 HttpOnly 登录会话，不再单独登录控制台。
+# 必须放在所有 [[routers]] 之前；不设置时保留原有独立登录模式。
+# 仅填写受信任的 FireEdge 会话接口；跨主机必须使用 HTTPS。
+# fireedge_session_url = "http://127.0.0.1:2616/fireedge/api/user/info"
+
 # 每个路由器单独一段。这里所有 ID、网段、域名均为示例。
 [[routers]]
 id = 12
