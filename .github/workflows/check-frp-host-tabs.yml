@@ -1,0 +1,38 @@
+name: Verify FRP host management
+on:
+  push:
+    branches: [feat/frp-host-tabs]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check source and install dependencies
+        run: |
+          python3 -m compileall -q console router tests
+          node --input-type=module --check < console/static/app.js
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt playwright
+      - name: Controller and permissions
+        run: .venv/bin/python -m unittest discover -v
+      - name: Verify live frps switching and forwarding
+        if: success() || failure()
+        run: |
+          export PREFIX="$RUNNER_TEMP/frp"
+          sh router/install-frp.sh frpc
+          sh router/install-frp.sh frps
+          export FRP_DIR="$PREFIX/bin"
+          export TEST_VM_IP=$(hostname -I | cut -d' ' -f1)
+          test -n "$TEST_VM_IP"
+          .venv/bin/python -m unittest -v tests.test_frp
+      - name: Browser checks
+        if: success() || failure()
+        run: |
+          .venv/bin/python -m playwright install chromium --only-shell
+          .venv/bin/python -m tests.ui
+          .venv/bin/python -m tests.sso_ui
