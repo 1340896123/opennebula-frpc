@@ -17,7 +17,7 @@ from unittest.mock import patch
 import httpx
 import uvicorn
 
-from router.agent import Agent
+from router.agent import Agent, ConnectionFailure
 from tests.test_console import BASE, KEY, RULE, Fixture
 
 
@@ -41,6 +41,75 @@ class Echo(socketserver.BaseRequestHandler):
     os.getenv("FRP_DIR") and os.getenv("TEST_VM_IP"), "Set FRP_DIR and TEST_VM_IP"
 )
 class RealFRP(Fixture, unittest.TestCase):
+    def test_reject_certificate_without_ip_san(self):
+        self.setup()
+        loop = "127.0.0.1"
+        bins = Path(os.environ["FRP_DIR"]).resolve()
+        cert, key = self.dir / "invalid.pem", self.dir / "invalid.key"
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-newkey",
+                "rsa:2048",
+                "-x509",
+                "-nodes",
+                "-days",
+                "1",
+                "-subj",
+                "/CN=missing-san.example.com",
+                "-out",
+                str(cert),
+                "-keyout",
+                str(key),
+            ],
+            check=True,
+            stderr=subprocess.DEVNULL,
+        )
+        with socket.socket() as sock:
+            sock.bind((loop, 0))
+            port = sock.getsockname()[1]
+        config = self.dir / "invalid.toml"
+        config.write_text(f'''bindAddr = "{loop}"
+bindPort = {port}
+transport.tls.force = true
+transport.tls.certFile = "{cert}"
+transport.tls.keyFile = "{key}"
+log.level = "warn"
+''')
+        process = subprocess.Popen([bins / "frps", "-c", config])
+        self.addCleanup(process.wait, 5)
+        self.addCleanup(process.terminate)
+        for _ in range(30):
+            try:
+                with socket.create_connection((loop, port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        agent_key = self.dir / "agent.key"
+        agent_key.write_text(KEY)
+        token = self.dir / "frps.token"
+        token.write_text("test-only")
+        agent = Agent(
+            dict(
+                router_id=12,
+                member_id=2,
+                controller="https://127.0.0.1",
+                agent_key_file=str(agent_key),
+                runtime=str(self.dir / "runtime"),
+                binary=str(bins / "frpc"),
+                frps_ca=str(cert),
+                server=loop,
+                server_port=port,
+                frps_token_file=str(token),
+            )
+        )
+        self.addCleanup(agent.stop)
+        with self.assertRaises(ConnectionFailure) as got:
+            agent.verify_tls(loop, port)
+        self.assertEqual(got.exception.code, "tls_hostname")
+        self.assertIsNone(agent.proc)
+
     def test_forward(self):
         ip = os.environ["TEST_VM_IP"]
         net = str(ipaddress.ip_network(ip + "/24", strict=False))
@@ -221,7 +290,8 @@ log.level = "warn"
             alt_secret.write_text(secrets.token_hex(32))
             other_config = self.dir / "other.toml"
             other_config.write_text(
-                config.read_text().replace(loop, alt)
+                config.read_text()
+                .replace(loop, alt)
                 .replace(f"bindPort = {frp}", f"bindPort = {alt_port}")
                 .replace(str(secret), str(alt_secret))
             )
@@ -230,13 +300,17 @@ log.level = "warn"
             self.addCleanup(second.terminate)
             host_path = "/api/routers/12/frp-host?version="
             body = dict(
-                server=alt, server_port=alt_port, member_id=2,
+                server=alt,
+                server_port=alt_port,
+                member_id=2,
                 token=alt_secret.read_text(),
             )
             self.client.put(host_path + "0", json=body).raise_for_status()
             sync()
             self.assertNotEqual(agent.proc.pid, pid)
-            self.assertEqual(client.get(f"http://{alt}:{other}/").text, "test-vm-response")
+            self.assertEqual(
+                client.get(f"http://{alt}:{other}/").text, "test-vm-response"
+            )
             self.assertNotIn(body["token"], agent.path.read_text())
             self.assertEqual(agent.managed_file.stat().st_mode & 0o777, 0o600)
             with self.assertRaises(OSError):
@@ -244,7 +318,9 @@ log.level = "warn"
             self.client.delete(host_path + "1").raise_for_status()
             sync()
             self.assertFalse(agent.managed_file.exists())
-            self.assertEqual(client.get(f"http://{loop}:{other}/").text, "test-vm-response")
+            self.assertEqual(
+                client.get(f"http://{loop}:{other}/").text, "test-vm-response"
+            )
         self.ip = "10.0.0.99" if ip != "10.0.0.99" else "10.0.0.98"
         self.client.get("/api/state?refresh=true")
         agent.tick()

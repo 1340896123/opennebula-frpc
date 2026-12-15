@@ -181,7 +181,7 @@ function workspace() {
       ? hostList()
       : topology() +
         (!router.synced
-          ? `<div class="warning">${i("CircleAlert")}${router.frp_host?.error ? "FRP 认证配置无法下发，请前往主机信息列表检查。" : "配置尚未确认，实际转发状态以路由器回报为准。"}</div>`
+          ? `<div class="warning">${i("CircleAlert")}${esc(router.agent_message || (router.frp_host?.error ? "FRP 认证配置无法下发，请前往主机信息列表检查。" : "配置尚未确认，实际转发状态以路由器回报为准。"))}</div>`
           : "") + table();
   if (!state.is_admin && !state.demo) return body;
   return tabs() + panels.map(([key]) =>
@@ -201,7 +201,8 @@ function hostRow(r) {
   const source = state.demo ? "演示环境" : auth.managed ? "控制台管理" : "路由器本地";
   const active = r.rules.filter((t) => t.enabled);
   const running = active.filter((t) => t.status === "running").length;
-  const sync = auth.error ? "配置无法下发"
+  const sync = auth.connection_message ? auth.connection_message
+    : auth.error ? "配置无法下发"
     : !r.synced ? "配置待同步"
     : !active.length ? "无启用映射"
     : running === active.length ? "映射运行正常"
@@ -212,7 +213,7 @@ function hostRow(r) {
     <td data-label="虚拟路由器"><div>${esc(r.name)} · #${r.id}<small>成员 VM #${r.member_id}</small></div></td>
     <td data-label="FRP 认证"><div>Token<small>${source}</small></div></td>
     <td data-label="代理状态"><div>${badge(r.online ? "running" : "error", r.online ? "代理在线" : "代理离线")}
-      <small class="${auth.error ? "error" : ""}">${sync}</small></div></td>
+      <small class="${auth.error || auth.connection_message ? "error" : ""}">${esc(sync)}</small></div></td>
     <td data-label="内网映射"><button class="link" data-rid="${r.id}" aria-label="查看 ${esc(r.name)} 的内网映射">${r.rules.length} 条 ${i("ArrowRight", 15)}</button></td>
     <td><button class="btn" data-do="host-auth" data-host="${r.id}">${i("ShieldCheck", 16)}${state.is_admin ? "编辑主机" : "查看主机"}</button></td>
   </tr>`;
@@ -231,7 +232,7 @@ function hostAuth(r) {
   modal(
     "编辑 FRP 主机",
     summary +
-    (host.error ? '<p class="warning">配置未能下发，请检查代理版本、主机绑定和控制器加密密钥。</p>' : "") +
+    (host.connection_message ? `<p class="warning">${esc(host.connection_message)}</p>` : host.error ? '<p class="warning">配置未能下发，请检查代理版本、主机绑定和控制器加密密钥。</p>' : "") +
     (host.managed ? `<label>配置来源<select id="authMode" name="mode">
       <option value="managed">控制台管理</option>
       <option value="local">恢复路由器本地配置</option>

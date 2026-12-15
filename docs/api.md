@@ -81,3 +81,7 @@ TCP、UDP 使用 remote_port，domain 留空。HTTP、HTTPS 使用批准后缀�
 rules 的 status 为 running、pending、disabled 或 error。disabled 表示期望停用，实际下发是否已确认需同时看路由器的 synced 和 online。message 提供简短诊断。events 为该路由器最近 200 次变更。公网端口的可用性以真实 frps 注册结果为准，平台无法提前知道其他独立客户端的占用。
 
 代理上报 member_id、version、revision、status、error 和本地默认 server、server_port。服务端按 VR ID、成员 ID 和专用密钥授权。使用控制台配置时，同步计划包含目标 server 和 frp_host（配置版本和控制端口）。需要应用有活动映射的新计划或重试时，仅向已认证代理的 HTTPS 同步响应附加 frps_token。该字段不参与 revision 摘要，不能记录同步响应体。未覆盖时使用原有本地文件，代理拒绝用本地 Token 连接其他地址。代理的内网网段、公网端口段和域名限制仍然有效。
+
+## 连接故障上报
+
+路由器 error 字段新增白名单值 tls_hostname、tls_trust、tls_expired、tls、connect、registration。api/state 返回 agent_error 与固定的 agent_message，管理员主机元数据附带 connection_message，规则的 status/message 同时反映故障。不接收任意日志正文，代理在线和配置同步不代表业务访问成功。详见 [连接失败诊断](connection-troubleshooting.md)。

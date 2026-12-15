@@ -24,6 +24,16 @@ from .rules import Rule, plan, proxy_name, public, usable, validate
 STATIC = Path(__file__).parent / "static"
 COOKIE = "one_tunnel_session"
 
+AGENT_ERRORS = {
+    "credentials": "FRP 认证配置无法下发，请检查主机信息",
+    "tls_hostname": "frps 证书与连接地址不匹配；使用 IP 时，证书必须包含对应 IP SAN",
+    "tls_trust": "frps 证书不受信任或 CA 无法读取；请配置正确 CA，并确认证书 SAN 匹配连接地址",
+    "tls_expired": "frps 证书已过期或尚未生效，请检查证书有效期和系统时间",
+    "tls": "frps TLS 握手失败，请检查服务端 TLS 配置",
+    "connect": "无法连接 frps 控制端口，请检查地址、端口、网络及防火墙",
+    "registration": "frpc 未完成代理注册，请检查 Token、FRP 版本及服务端端口限制",
+}
+
 
 class Login(BaseModel):
     username: str = Field(min_length=1, max_length=128, pattern=r"^[^:\s]+$")
@@ -43,7 +53,18 @@ class Report(BaseModel):
     status: dict[str, Literal["running", "pending", "error"]] = Field(
         default_factory=dict, max_length=5000
     )
-    error: Literal["", "apply", "status", "policy"] = ""
+    error: Literal[
+        "",
+        "apply",
+        "status",
+        "policy",
+        "tls",
+        "tls_hostname",
+        "tls_trust",
+        "tls_expired",
+        "connect",
+        "registration",
+    ] = ""
 
 
 def create_app(config=None):
@@ -84,7 +105,9 @@ def create_app(config=None):
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         if request.url.path.endswith("/frp-host"):
-            return JSONResponse({"detail": "请填写有效的域名或 IPv4 地址、控制端口和非空 Token"}, 422)
+            return JSONResponse(
+                {"detail": "请填写有效的域名或 IPv4 地址、控制端口和非空 Token"}, 422
+            )
         return JSONResponse(
             {"detail": "请求参数不正确，请检查名称、协议和端口范围"}, 422
         )
@@ -167,7 +190,9 @@ def create_app(config=None):
     @app.delete("/api/session")
     def logout(req: Request, response: Response):
         if shared_session:
-            raise HTTPException(409, "控制台与 Sunstone 共用会话，请在 Sunstone 退出登录")
+            raise HTTPException(
+                409, "控制台与 Sunstone 共用会话，请在 Sunstone 退出登录"
+            )
         with mutex:
             sessions.pop(key(req), None)
         if not req.headers.get("authorization"):
@@ -224,12 +249,13 @@ def create_app(config=None):
                             )
                     elif not online:
                         status, msg = "error", "路由器代理离线，实际转发状态未知"
-                    elif rep["error"] == "credentials":
-                        status, msg = "error", "FRP 认证配置无法下发，请检查主机信息"
-                    elif rep["error"]:
+                    elif rep.get("error"):
                         status, msg = (
                             "error",
-                            "代理应用配置或读取状态失败，请检查路由器日志",
+                            AGENT_ERRORS.get(
+                                rep["error"],
+                                "代理应用配置或读取状态失败，请检查路由器日志",
+                            ),
                         )
                     elif not applied:
                         status = "pending"
@@ -252,6 +278,8 @@ def create_app(config=None):
                 routers.append(
                     dict(
                         **r,
+                        agent_error=rep.get("error", ""),
+                        agent_message=AGENT_ERRORS.get(rep.get("error"), ""),
                         frp_host=dict(
                             server_port=host["server_port"] or local_port,
                             local_server=policies[rid].get("server", r["server"]),
@@ -259,7 +287,10 @@ def create_app(config=None):
                             version=host["version"],
                             managed=managed is not None,
                             error=rep.get("error") == "credentials",
-                        ) if user[2] or demo else None,
+                            connection_message=AGENT_ERRORS.get(rep.get("error"), ""),
+                        )
+                        if user[2] or demo
+                        else None,
                         rules=rows,
                         events=events,
                         online=online,
@@ -286,7 +317,9 @@ def create_app(config=None):
             return hosts.save(conn, cfg, policy, version, user[1], data)
 
     @app.put("/api/routers/{rid}/frp-host")
-    def set_host(rid: int, version: int, data: hosts.HostUpdate, user=Depends(identity)):
+    def set_host(
+        rid: int, version: int, data: hosts.HostUpdate, user=Depends(identity)
+    ):
         return change_host(user, rid, version, data)
 
     @app.delete("/api/routers/{rid}/frp-host")
@@ -363,7 +396,9 @@ def create_app(config=None):
                     report["error"] = "credentials"
                     spec = JSONResponse({"detail": "FRP 认证配置无法下发"}, 403)
                 else:
-                    if spec["proxies"] and (data.revision != spec["revision"] or data.error):
+                    if spec["proxies"] and (
+                        data.revision != spec["revision"] or data.error
+                    ):
                         spec["frps_token"] = token
             conn.execute(
                 "INSERT OR REPLACE INTO agent VALUES(?,?,?)",

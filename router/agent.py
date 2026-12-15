@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import ssl
 import subprocess
 import sys
@@ -22,6 +23,25 @@ from pathlib import Path
 
 VERSION = "0.72.1"
 LEASE_SECONDS = 60
+REGISTRATION_GRACE = 10
+CONNECTION_ERRORS = frozenset(
+    {
+        "tls",
+        "tls_hostname",
+        "tls_trust",
+        "tls_expired",
+        "connect",
+        "registration",
+    }
+)
+
+
+class ConnectionFailure(Exception):
+    """A bounded public error code, never a raw log line or credential."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -50,7 +70,8 @@ class Agent:
         self.path = self.runtime / "frpc.json"
         self.managed_file = self.runtime / "controller-frps.token"
         if self.managed_file.resolve() in (
-            Path(c["frps_token_file"]).resolve(), Path(c["agent_key_file"]).resolve()
+            Path(c["frps_token_file"]).resolve(),
+            Path(c["agent_key_file"]).resolve(),
         ):
             raise ValueError("Use separate local and runtime credential files")
         self.managed_file.unlink(missing_ok=True)
@@ -66,6 +87,8 @@ class Agent:
         if ver != VERSION:
             raise ValueError("Expected frpc " + VERSION)
         self.proc = None
+        self.expected = set()
+        self.started = 0
         self.revision = ""
         self.error = ""
         self.last = 0
@@ -146,6 +169,8 @@ class Agent:
 
     def stop_process(self):
         self.revision = ""
+        self.expected = set()
+        self.started = 0
         if self.proc is not None:
             if self.proc.poll() is None:
                 self.proc.terminate()
@@ -155,6 +180,33 @@ class Agent:
                     self.proc.kill()
                     self.proc.wait()
             self.proc = None
+
+    def verify_tls(self, server, port):
+        """Use the same CA and peer name as frpc; never skip verification."""
+        try:
+            context = ssl.create_default_context(cafile=self.c.get("frps_ca"))
+        except (OSError, ssl.SSLError):
+            raise ConnectionFailure("tls_trust") from None
+        try:
+            with socket.create_connection((server, port), timeout=4) as raw:
+                # FRP's optional TLS first byte, also accepted by the server's
+                # standard FRP TLS listener. This probe never sends a token.
+                raw.sendall(b"\x17")
+                with context.wrap_socket(raw, server_hostname=server):
+                    pass
+        except ssl.SSLCertVerificationError as exc:
+            code = (
+                "tls_hostname"
+                if exc.verify_code in (62, 64)
+                else "tls_expired"
+                if exc.verify_code in (9, 10)
+                else "tls_trust"
+            )
+            raise ConnectionFailure(code) from None
+        except ssl.SSLError:
+            raise ConnectionFailure("tls") from None
+        except OSError:
+            raise ConnectionFailure("connect") from None
 
     def report(self):
         status = {}
@@ -169,13 +221,38 @@ class Agent:
                             status[p["name"]] = (
                                 "error"
                                 if p.get("err")
-                                else (
-                                    "running" if p["status"] == "running" else "pending"
-                                )
+                                else "running"
+                                if p["status"] == "running"
+                                else "pending"
                             )
+                    missing = self.expected - status.keys()
                     self.error = ""
-                except (ValueError, KeyError, OSError):
-                    self.error = "status"
+                    if (
+                        missing
+                        and time.monotonic() - self.started >= REGISTRATION_GRACE
+                    ):
+                        # A live web API with an empty status is not a successful
+                        # FRP login. Keep its retrying process and report failure.
+                        if missing == self.expected:
+                            endpoint = self.managed_host
+                            server, port = (
+                                endpoint[:2]
+                                if endpoint
+                                else (self.c["server"], self.c["server_port"])
+                            )
+                            try:
+                                self.verify_tls(server, port)
+                            except ConnectionFailure as exc:
+                                self.error = exc.code
+                            else:
+                                self.error = "registration"
+                        status.update({name: "error" for name in missing})
+                    else:
+                        status.update({name: "pending" for name in missing})
+                except (ValueError, KeyError, TypeError, OSError):
+                    if time.monotonic() - self.started >= REGISTRATION_GRACE:
+                        self.error = "status"
+                    status = {name: "pending" for name in self.expected}
         return dict(
             version=VERSION,
             revision=self.revision,
@@ -195,9 +272,12 @@ class Agent:
             return None
         port, version = host["server_port"], host["version"]
         if (
-            type(version) is not int or version < 1
-            or type(port) is not int or not 1 <= port <= 65535
-            or not isinstance(server, str) or len(server) > 253
+            type(version) is not int
+            or version < 1
+            or type(port) is not int
+            or not 1 <= port <= 65535
+            or not isinstance(server, str)
+            or len(server) > 253
             or any(
                 not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
                 for label in server.split(".")
@@ -215,8 +295,10 @@ class Agent:
         self.stop()
         if endpoint is not None:
             if (
-                not isinstance(token, str) or not 1 <= len(token) <= 4096
-                or not token.isprintable() or token != token.strip()
+                not isinstance(token, str)
+                or not 1 <= len(token) <= 4096
+                or not token.isprintable()
+                or token != token.strip()
             ):
                 raise ValueError("Invalid FRP credential")
             flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
@@ -232,16 +314,26 @@ class Agent:
         c = self.c
         if rev != hashlib.sha256(
             json.dumps(spec, sort_keys=True).encode()
-        ).hexdigest() or any(
-            c[k] != spec[k] for k in ("router_id", "member_id")
-        ):
+        ).hexdigest() or any(c[k] != spec[k] for k in ("router_id", "member_id")):
             raise ValueError("Plan does not match local configuration")
         endpoint = self.endpoint(spec)
-        if self.revision == rev and not self.error:
+        if self.revision == rev and (
+            not self.error
+            or (
+                self.error in CONNECTION_ERRORS
+                and self.proc is not None
+                and self.proc.poll() is None
+            )
+        ):
             return
         if not spec["proxies"]:
             self.stop()
         else:
+            if self.proc is None or endpoint != self.managed_host:
+                server, port = (
+                    endpoint[:2] if endpoint else (c["server"], c["server_port"])
+                )
+                self.verify_tls(server, port)
             self.change_host(endpoint, token)
             config = self.config(spec["proxies"])
             candidate = self.runtime / "candidate.json"
@@ -261,6 +353,8 @@ class Agent:
                     self.stop_process()
             if self.proc is None:
                 self.proc = subprocess.Popen([self.binary, "-c", str(self.path)])
+                self.started = time.monotonic()
+            self.expected = {p["name"] for p in spec["proxies"]}
         self.revision = rev
         self.error = ""
         logging.info("Applied revision %.10s (%s proxies)", rev, len(spec["proxies"]))
@@ -289,6 +383,10 @@ class Agent:
         try:
             self.apply(spec)
             self.last = time.monotonic()
+        except ConnectionFailure as exc:
+            self.stop()
+            self.error = exc.code
+            logging.warning("FRP connection preflight failed (%s)", exc.code)
         except Exception as exc:
             self.stop()
             self.error = (

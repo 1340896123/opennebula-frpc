@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from playwright.sync_api import expect, sync_playwright
 
+from tests.test_console import KEY
 from tests.test_sso import EXISTING_COOKIE, SSOFixture
 
 
@@ -99,17 +100,42 @@ class SharedSessionBrowser(SSOFixture, unittest.TestCase):
                 page.set_viewport_size({"width": width, "height": 900})
                 self.assertLessEqual(page.evaluate("document.body.scrollWidth"), width)
             self.groups = ["7", "0"]
+            self.client.post(
+                "/api/routers/12/sync",
+                json={
+                    "member_id": 2,
+                    "version": "0.72.1",
+                    "error": "tls_hostname",
+                },
+                headers={"Authorization": "Bearer " + KEY},
+            ).raise_for_status()
             page.reload()
             host_tab.click()
+            expect(page.locator(".hosts")).to_contain_text("IP SAN")
+            for width in (320, 390, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertLessEqual(page.evaluate("document.body.scrollWidth"), width)
+            screenshot("certificate-error.png")
+            self.client.post(
+                "/api/routers/12/sync",
+                json={
+                    "member_id": 2,
+                    "version": "0.72.1",
+                    "error": "",
+                },
+                headers={"Authorization": "Bearer " + KEY},
+            ).raise_for_status()
             page.get_by_role("button", name="编辑主机").click()
             page.locator("[name=server]").fill("edge.example.com")
             page.locator("[name=server_port]").fill("7400")
             screenshot("admin-host-form.png")
             for width in (320, 390, 820, 1440):
                 page.set_viewport_size({"width": width, "height": 900})
-                self.assertTrue(page.locator("dialog").evaluate(
-                    "el => el.scrollWidth <= el.clientWidth"
-                ))
+                self.assertTrue(
+                    page.locator("dialog").evaluate(
+                        "el => el.scrollWidth <= el.clientWidth"
+                    )
+                )
             page.locator("[name=frps_token]").fill("ui-test-secret")
             page.get_by_role("button", name="保存主机").click()
             expect(page.locator(".hosts")).to_contain_text("edge.example.com")

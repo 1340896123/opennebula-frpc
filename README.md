@@ -4,7 +4,7 @@
 
 ![隧道管理](docs/dashboard.png)
 
-[首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [Sunstone 会话复用](docs/sunstone-session.md) · [验证记录](docs/verification.md)
+[首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [Sunstone 会话复用](docs/sunstone-session.md) · [验证记录](docs/verification.md) · [连接失败诊断](docs/connection-troubleshooting.md)
 
 ## 主机信息和内网映射
 
