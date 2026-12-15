@@ -32,7 +32,9 @@ class Fixture:
             assert args == [-1, False]
             if session != "operator:test":
                 return [False, "denied", 1]
-            return [True, "<USER><ID>7</ID><NAME>operator</NAME></USER>", 0]
+            gid = getattr(self, "gid", 7)
+            user = f"<USER><ID>7</ID><GID>{gid}</GID><NAME>operator</NAME></USER>"
+            return [True, user, 0]
         assert session == "reader:test"
         if method == "one.system.version":
             return [True, "7.4.1", 0]

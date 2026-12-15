@@ -1,3 +1,5 @@
+import os
+import shutil
 import socket
 import threading
 import unittest
@@ -13,6 +15,7 @@ from tests.test_console import Fixture
 class Live(Fixture, unittest.TestCase):
     def test_auth(self):
         self.setup()
+        self.gid = 0
         app = FastAPI()
         app.mount("/one-tunnel", self.app)
         app.mount(
@@ -26,7 +29,10 @@ class Live(Fixture, unittest.TestCase):
                 target=server.run, kwargs={"sockets": [sock]}, daemon=True
             )
             thread.start()
-            b = p.chromium.launch(executable_path="/usr/bin/chromium")
+            b = p.chromium.launch(
+                executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+                or shutil.which("chromium")
+            )
             t = b.new_page()
             t.set_default_timeout(4000)
             t.on("pageerror", lambda e: print(e))
@@ -36,6 +42,9 @@ class Live(Fixture, unittest.TestCase):
                 t.locator("[name=token]").fill("test")
                 t.locator("form button").click()
                 expect(t.locator(".selector")).to_contain_text("vr-01")
+                t.get_by_role("tab", name="主机信息列表").click()
+                expect(t.get_by_role("button", name="编辑主机")).to_be_visible()
+                t.get_by_role("tab", name="内网映射列表").click()
                 if not route:
                     t.add_script_tag(
                         url=base.replace(

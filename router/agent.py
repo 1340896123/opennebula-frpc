@@ -48,6 +48,13 @@ class Agent:
         self.runtime = Path(c["runtime"])
         self.runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = self.runtime / "frpc.json"
+        self.managed_file = self.runtime / "controller-frps.token"
+        if self.managed_file.resolve() in (
+            Path(c["frps_token_file"]).resolve(), Path(c["agent_key_file"]).resolve()
+        ):
+            raise ValueError("Use separate local and runtime credential files")
+        self.managed_file.unlink(missing_ok=True)
+        self.managed_host = None
         self.token = Path(c["agent_key_file"]).read_text().strip()
         if len(self.token) < 32:
             raise ValueError("Agent key too short")
@@ -65,7 +72,13 @@ class Agent:
 
     def config(self, proxies):
         c = self.c
-        tls = {"enable": True, "serverName": c["server"]}
+        if self.managed_host:
+            server, port, _ = self.managed_host
+            token_file = str(self.managed_file)
+        else:
+            server, port = c["server"], c["server_port"]
+            token_file = c["frps_token_file"]
+        tls = {"enable": True, "serverName": server}
         if c.get("frps_ca"):
             tls["trustedCaFile"] = c["frps_ca"]
         else:
@@ -99,12 +112,12 @@ class Agent:
                 raise ValueError("Invalid type or public port")
             clean.append(rule)
         return dict(
-            serverAddr=c["server"],
-            serverPort=c["server_port"],
+            serverAddr=server,
+            serverPort=port,
             loginFailExit=False,
             auth={
                 "method": "token",
-                "tokenSource": {"type": "file", "file": {"path": c["frps_token_file"]}},
+                "tokenSource": {"type": "file", "file": {"path": token_file}},
             },
             transport={"tls": tls},
             log={"level": "warn"},
@@ -127,6 +140,11 @@ class Agent:
             return res.read()
 
     def stop(self):
+        self.stop_process()
+        self.managed_host = None
+        self.managed_file.unlink(missing_ok=True)
+
+    def stop_process(self):
         self.revision = ""
         if self.proc is not None:
             if self.proc.poll() is None:
@@ -162,24 +180,69 @@ class Agent:
             version=VERSION,
             revision=self.revision,
             member_id=self.c["member_id"],
+            server=self.c["server"],
+            server_port=self.c["server_port"],
             status=status,
             error=self.error,
         )
 
+    def endpoint(self, spec):
+        server = spec["server"]
+        host = spec.get("frp_host")
+        if host is None:
+            if server != self.c["server"]:
+                raise ValueError("Local credentials require the configured server")
+            return None
+        port, version = host["server_port"], host["version"]
+        if (
+            type(version) is not int or version < 1
+            or type(port) is not int or not 1 <= port <= 65535
+            or not isinstance(server, str) or len(server) > 253
+            or any(
+                not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in server.split(".")
+            )
+        ):
+            raise ValueError("Invalid managed FRP host")
+        if re.fullmatch(r"[0-9.]+", server):
+            ipaddress.IPv4Address(server)
+        return server, port, version
+
+    def change_host(self, endpoint, token):
+        if endpoint == self.managed_host:
+            return
+        # Reload only updates proxies. Switching endpoints or credentials needs a login.
+        self.stop()
+        if endpoint is not None:
+            if (
+                not isinstance(token, str) or not 1 <= len(token) <= 4096
+                or not token.isprintable() or token != token.strip()
+            ):
+                raise ValueError("Invalid FRP credential")
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            fd = os.open(self.managed_file, flags, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(token)
+            self.managed_host = endpoint
+
     def apply(self, spec):
+        spec = spec.copy()
         rev = spec.pop("revision")
+        token = spec.pop("frps_token", None)
         c = self.c
         if rev != hashlib.sha256(
             json.dumps(spec, sort_keys=True).encode()
         ).hexdigest() or any(
-            c[k] != spec[k] for k in ("router_id", "member_id", "server")
+            c[k] != spec[k] for k in ("router_id", "member_id")
         ):
             raise ValueError("Plan does not match local configuration")
+        endpoint = self.endpoint(spec)
         if self.revision == rev and not self.error:
             return
         if not spec["proxies"]:
             self.stop()
         else:
+            self.change_host(endpoint, token)
             config = self.config(spec["proxies"])
             candidate = self.runtime / "candidate.json"
             candidate.write_text(json.dumps(config))
@@ -195,7 +258,7 @@ class Agent:
                 try:
                     self.admin("reload?strictConfig=true")
                 except OSError:
-                    self.stop()
+                    self.stop_process()
             if self.proc is None:
                 self.proc = subprocess.Popen([self.binary, "-c", str(self.path)])
         self.revision = rev

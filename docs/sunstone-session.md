@@ -29,6 +29,7 @@ fireedge_session_url = "http://127.0.0.1:2616/fireedge/api/user/info"
 
 - 浏览器自动携带已有的 HttpOnly Cookie；前端不读取密码或令牌，不调用登录接口，不创建独立控制台会话。
 - 控制器每次请求调用固定 FireEdge `user/info` 接口，从 `data.USER` 获取经验证的 UID 和名称，再检查 `routers.operators`。客户端传入的 UID、用户名、独立控制台 Cookie 或 Bearer 都不能替代有效 Sunstone 会话。
+- 主机配置还要求经验证的 UID 为 0、主组 GID 为 0 或 GROUPS.ID 包含组 0。仅凭用户名、页面视图或请求头不能取得管理员权限。组资格撤销后，后续写入会被拒绝。
 - 不复制 FireEdge 的 JWT 签名密钥，不缓存认证结果、不修改或延长 Sunstone 会话。退出或到期后，下次控制台请求返回 401；未获路由器授权的账号返回 403；验证接口不可用或响应异常时返回 503，不允许匿名访问。
 - 单独登录接口 `POST api/session` 返回 403，单独退出接口 `DELETE api/session` 返回 409。登录和退出统一在 Sunstone 操作，控制台只保留返回 Sunstone 的链接。
 - 会话失效时页面不显示另一套账号密码表单。服务端不主动清除现有 Cookie。

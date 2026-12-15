@@ -104,6 +104,7 @@ onevm list
 2. 核实成员 VM 可以访问测试 VM 的目标服务，检查服务监听地址和安全组。初次测试建议选择已有访问控制的测试 Web 服务。
 3. 在 Frontend 再运行第 1 节脚本，取得 VR ID、成员 VM ID、UID 和网段。对照 [部署说明](deploy.md) 第 1、3、4 节安装控制器和代理。复用 frps 时跳过该文档的新建公网节点步骤，也不要为原服务重新生成令牌。
 4. 控制器和代理中 server 保持一致。代理的 server_port 等于现有服务端的 bindPort。仅试用一个 TCP 端口时，两端设置相同的 port_min 和 port_max，均填获准的单一公网端口，并将 domain_suffix 设为 ""。代理密钥和 FRP 令牌是两个不同的凭据。
-5. 在独立控制台先保存停用的测试规则，确认公网访问策略后启用。核对运行状态、应用响应和停用后入口关闭情况，同时确认原有客户端不受影响。完成后再接入 FireEdge。
+5. 若需改用控制台管理 frps，由已授权的 OpenNebula 管理员在[主机信息列表](deploy.md#frp-hosts)设置地址、控制端口和 Token。保留本地文件，以便恢复。
+6. 在独立控制台的「内网映射列表」先保存停用的测试规则，确认公网访问策略后启用。核对运行状态、应用响应和停用后入口关闭情况，同时确认原有客户端不受影响。完成后再接入 FireEdge。
 
 原版 7.4.1 的命令和字段可查阅 [onevrouter CLI](https://github.com/OpenNebula/one/blob/release-7.4.1/src/cli/onevrouter)、[虚拟路由器 API](https://github.com/OpenNebula/one/blob/release-7.4.1/src/rm/api/VirtualRouterAPI.cc) 和 [网络地址分配](https://github.com/OpenNebula/one/blob/release-7.4.1/src/vnm/VirtualNetwork.cc)。

@@ -12,21 +12,31 @@
 | 浏览器 | Chromium 自动化覆盖桌面、手机、嵌入宽度、独立和嵌入登录、创建、编辑、删除、筛选、日志、分页和冲突错误。登录使用模拟 OpenNebula，未运行完整生产 Sunstone |
 | 尚需现场验收 | 实际 XML-RPC 访问权限、FireEdge 现有定制、VR 系统启动、网段可达性、安全组、域名证书、外部请求和公网防火墙 |
 
+## 主机管理回归验证
+
+2026-12-15 在 GitHub Actions 的 Linux 隔离环境执行，[查看验证记录](https://github.com/1340896123/opennebula-frpc/actions/runs/49444806164)。OpenNebula XML-RPC 和 FireEdge 会话使用测试环境提供的响应。未连接实际生产集群。
+
+- 验证普通操作员、UID 0、oneadmin 组成员、撤销组权限、路由器授权范围和演示环境只读限制。覆盖配置版本冲突、入口冲突回滚、Token 更新、密文绑定和本地恢复。
+- 使用官方 frpc 和两台独立的 frps 进程，分别监听 127.0.0.1 和 127.0.0.2，使用不同控制端口和 Token。验证切换后新入口可访问、原入口关闭，恢复本地配置后原入口可访问。
+- Chromium 回归覆盖独立登录、Sunstone 会话、内嵌视图、键盘切换、主机编辑、Token 不回显和窄屏布局。
+
 ## 复测
 
-先安装 requirements.txt。默认单元测试运行四项 API 测试及八项首次接入检查测试。后者使用模拟 CLI 输出和临时 TOML 文件。设置 FRP_DIR 和 TEST_VM_IP 后，额外运行真实 FRP 转发测试。仅在隔离测试机执行，TEST_VM_IP 必须是本机拥有的 RFC1918 IPv4 地址。FRP_DIR 应含同一版本的 frpc 与 frps。测试临时在本机私网地址监听无敏感数据的响应服务。还需要 openssl、可用临时端口与可写项目目录。
+先安装 requirements.txt。默认单元测试覆盖隧道、主机管理、会话和首次接入检查。设置 FRP_DIR 和 TEST_VM_IP 后，额外运行真实 FRP 转发测试。仅在隔离测试机执行，TEST_VM_IP 必须是本机拥有的 RFC1918 IPv4 地址。FRP_DIR 应含同一版本的 frpc 与 frps。测试临时在本机私网地址监听无敏感数据的响应服务。还需要 openssl、可用临时端口与可写项目目录。
 
 ```sh
 python3 -m unittest discover -v
 FRP_DIR=/path/to/frp_0.72.1_linux_amd64 TEST_VM_IP=10.24.0.11 python3 -m unittest tests.test_frp -v
 ```
 
-可选 UI 测试需要 Python Playwright 和 Chromium。登录测试默认使用 /usr/bin/chromium。
+可选 UI 测试需要 Python Playwright 和 Chromium。登录测试可用 PLAYWRIGHT_CHROMIUM_EXECUTABLE 指定已有的 Chromium。
 
 ```sh
 python3 -m pip install playwright
+python3 -m playwright install chromium --only-shell
 python3 -m tests.ui
 python3 -m tests.login_ui
+python3 -m tests.sso_ui
 ```
 
 ## 上游资料

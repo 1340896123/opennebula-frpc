@@ -16,6 +16,15 @@ from fastapi import HTTPException
 PRIVATE = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
+def is_admin(uid, primary, groups):
+    # OpenNebula grants administrator privileges to UID 0 and group 0.
+    if not isinstance(groups, list):
+        groups = [groups]
+    return uid == 0 or any(
+        type(gid) in (int, str) and str(gid) == "0" for gid in [primary, *groups]
+    )
+
+
 def validate_settings(cfg):
     uri = urlsplit(cfg["endpoint"])
     if uri.scheme != "https" and not (
@@ -175,10 +184,15 @@ class Inventory:
 
     def identity(self, session):
         user = ET.fromstring(self.rpc(session, "user.info", -1, False))
+        if user.findtext("ENABLED", "1") != "1":
+            raise HTTPException(401, "OpenNebula 账号已停用")
         uid = int(user.findtext("ID"))
         if not any(uid in r["operators"] for r in self.cfg["routers"]):
             raise HTTPException(403, "此账号没有已授权的虚拟路由器")
-        return uid, user.findtext("NAME")
+        admin = is_admin(
+            uid, user.findtext("GID"), [g.text for g in user.findall("GROUPS/ID")]
+        )
+        return uid, user.findtext("NAME"), admin
 
     def get(self, force=False):
         with self.lock:

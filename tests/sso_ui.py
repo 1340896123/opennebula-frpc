@@ -93,6 +93,35 @@ class SharedSessionBrowser(SSOFixture, unittest.TestCase):
             page.locator('[data-do="account"]').click()
             expect(page.get_by_text("复用 Sunstone 会话", exact=True)).to_be_visible()
             screenshot("sso-standalone-fixture.png")
+            host_tab = page.get_by_role("tab", name="主机信息列表")
+            expect(host_tab).to_have_count(0)
+            for width in (320, 360, 390, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertLessEqual(page.evaluate("document.body.scrollWidth"), width)
+            self.groups = ["7", "0"]
+            page.reload()
+            host_tab.click()
+            page.get_by_role("button", name="编辑主机").click()
+            page.locator("[name=server]").fill("edge.example.com")
+            page.locator("[name=server_port]").fill("7400")
+            screenshot("admin-host-form.png")
+            for width in (320, 390, 820, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertTrue(page.locator("dialog").evaluate(
+                    "el => el.scrollWidth <= el.clientWidth"
+                ))
+            page.locator("[name=frps_token]").fill("ui-test-secret")
+            page.get_by_role("button", name="保存主机").click()
+            expect(page.locator(".hosts")).to_contain_text("edge.example.com")
+            expect(page.locator(".hosts")).to_contain_text("7400")
+            expect(page.locator(".hosts")).to_contain_text("控制台管理")
+            screenshot("admin-hosts.png")
+            page.get_by_role("button", name="编辑主机").click()
+            expect(page.locator("[name=frps_token]")).to_have_value("")
+            page.locator("#authMode").select_option("local")
+            page.get_by_role("button", name="保存主机").click()
+            expect(page.locator(".hosts")).to_contain_text("路由器本地")
+            self.groups = ["7"]
 
             page.goto(origin + "/fireedge/sunstone")
             frame = page.frame_locator('iframe[title="内网穿透"]')

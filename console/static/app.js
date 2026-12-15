@@ -8,6 +8,7 @@ if (embedded) document.body.classList.add("embedded");
 let embedToken = "none";
 let sharedSession = false;
 let view = "rules",
+  panel = "mappings",
   state,
   router,
   rid = param.get("router"),
@@ -155,36 +156,143 @@ function picker() {
   if (embedded) return `<span class="selector">${esc(router.name)}</span>`;
   return `<label class="selector">${i("Router", 17)}<span>${esc(router.name)}</span>${i("ChevronDown", 15)}<select aria-label="切换虚拟路由器" id="router">${state.routers.map((r) => `<option value="${r.id}" ${r.id === rid ? "selected" : ""}>${esc(r.name)} · #${r.id}</option>`).join("")}</select></label>`;
 }
+const panels = [
+  ["hosts", "Server", "主机信息列表"],
+  ["mappings", "Waypoints", "内网映射列表"],
+];
+
+function tabs() {
+  return `<div class="workspaceTabs" role="tablist" aria-label="内网穿透">
+    ${panels.map(([key, icon, name]) =>
+      `<button role="tab" id="tab-${key}" aria-controls="panel-${key}"
+        data-panel="${key}" aria-selected="${panel === key}" tabindex="${panel === key ? 0 : -1}">${i(icon, 17)}${name}</button>`,
+    ).join("")}
+  </div>`;
+}
+function selectPanel(key) {
+  panel = key;
+  render();
+  $("#tab-" + key)?.focus({ preventScroll: true });
+}
+function workspace() {
+  const body = !router
+    ? empty("没有可访问的虚拟路由器，请检查节点绑定和账号授权。")
+    : panel === "hosts"
+      ? hostList()
+      : topology() +
+        (!router.synced
+          ? `<div class="warning">${i("CircleAlert")}${router.frp_host?.error ? "FRP 认证配置无法下发，请前往主机信息列表检查。" : "配置尚未确认，实际转发状态以路由器回报为准。"}</div>`
+          : "") + table();
+  if (!state.is_admin && !state.demo) return body;
+  return tabs() + panels.map(([key]) =>
+    `<div role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" ${key === panel ? "" : "hidden"}>${key === panel ? body : ""}</div>`,
+  ).join("");
+}
+function hostList() {
+  const hosts = embedded ? [router] : state.routers;
+  return `<section class="card list">
+    <table class="hosts" aria-label="FRP 主机"><thead><tr>
+      <th>frps 主机</th><th>虚拟路由器</th><th>FRP 认证</th><th>代理状态</th><th>内网映射</th><th>操作</th>
+    </tr></thead><tbody>${hosts.map(hostRow).join("")}</tbody></table>
+  </section>`;
+}
+function hostRow(r) {
+  const auth = r.frp_host;
+  const source = state.demo ? "演示环境" : auth.managed ? "控制台管理" : "路由器本地";
+  const active = r.rules.filter((t) => t.enabled);
+  const running = active.filter((t) => t.status === "running").length;
+  const sync = auth.error ? "配置无法下发"
+    : !r.synced ? "配置待同步"
+    : !active.length ? "无启用映射"
+    : running === active.length ? "映射运行正常"
+    : `${running} / ${active.length} 条运行中`;
+  return `<tr>
+    <td><div class="hostName"><span class="symbol blue">${i("Server", 19)}</span>
+      <div><strong>${esc(r.server)}</strong><small>${auth.server_port ? "控制端口 " + auth.server_port : "控制端口未上报"}</small></div></div></td>
+    <td data-label="虚拟路由器"><div>${esc(r.name)} · #${r.id}<small>成员 VM #${r.member_id}</small></div></td>
+    <td data-label="FRP 认证"><div>Token<small>${source}</small></div></td>
+    <td data-label="代理状态"><div>${badge(r.online ? "running" : "error", r.online ? "代理在线" : "代理离线")}
+      <small class="${auth.error ? "error" : ""}">${sync}</small></div></td>
+    <td data-label="内网映射"><button class="link" data-rid="${r.id}" aria-label="查看 ${esc(r.name)} 的内网映射">${r.rules.length} 条 ${i("ArrowRight", 15)}</button></td>
+    <td><button class="btn" data-do="host-auth" data-host="${r.id}">${i("ShieldCheck", 16)}${state.is_admin ? "编辑主机" : "查看主机"}</button></td>
+  </tr>`;
+}
+function hostAuth(r) {
+  const host = r.frp_host;
+  if (!host) return;
+  const summary = info([
+    ["虚拟路由器", r.name + " · #" + r.id],
+    ["认证来源", state.demo ? "演示环境" : host.managed ? "控制台管理" : "路由器本地"],
+    ["最近心跳", date(r.last_seen)],
+  ]);
+  if (!state.is_admin)
+    return modal("FRP 主机信息", summary + "<p>演示环境不接收真实 Token。</p>");
+  const local = host.local_server + (host.local_port ? ":" + host.local_port : "");
+  modal(
+    "编辑 FRP 主机",
+    summary +
+    (host.error ? '<p class="warning">配置未能下发，请检查代理版本、主机绑定和控制器加密密钥。</p>' : "") +
+    (host.managed ? `<label>配置来源<select id="authMode" name="mode">
+      <option value="managed">控制台管理</option>
+      <option value="local">恢复路由器本地配置</option>
+    </select></label>` : "") +
+    `<fieldset id="hostFields">
+      <div class="hostEndpoint">
+        <label>frps 地址<input name="server" required maxlength="253" autocomplete="off" spellcheck="false" value="${esc(r.server)}"></label>
+        <label>控制端口<input name="server_port" type="number" min="1" max="65535" required value="${esc(host.server_port)}"></label>
+      </div>
+      <label>FRP Token<input name="frps_token" type="password" autocomplete="new-password" maxlength="4096" spellcheck="false" required></label>
+      <p>请输入域名或 IPv4 地址及对应的 Token。Token 加密保存，每次提交均需重新输入。</p>
+    </fieldset>
+    <p id="localHint" hidden>将删除控制台保存的配置，恢复连接 ${esc(local)}，使用路由器本地 Token。请先确认本地文件可用。</p>
+    <p class="warning">该路由器共有 ${r.rules.length} 条映射。保存后活动映射会重新连接，请确认目标 frps 的证书、端口和域名解析已就绪。</p>`,
+    "保存主机",
+    async (fd) => {
+      const restore = fd.get("mode") === "local";
+      const data = restore ? undefined : {
+        server: fd.get("server").trim(),
+        server_port: Number(fd.get("server_port")),
+        member_id: r.member_id,
+        token: fd.get("frps_token"),
+      };
+      await api(`routers/${r.id}/frp-host?version=${host.version}`, restore ? "DELETE" : "PUT", data);
+      dialog.querySelector("[name=frps_token]").value = "";
+      await load();
+      if (state) toast("主机配置已保存，请查看映射同步状态");
+    },
+  );
+  const mode = $("#authMode");
+  if (mode) {
+    mode.onchange = () => {
+      const restore = mode.value === "local";
+      $("#hostFields input[type=password]").value = "";
+      $("#hostFields").disabled = $("#hostFields").hidden = restore;
+      $("#localHint").hidden = !restore;
+    };
+  }
+}
 function render() {
   const headings = {
-    rules: "内网穿透",
+    rules: state.is_admin || state.demo ? "内网穿透" : "内网映射列表",
     routers: "虚拟路由器",
     logs: "操作日志",
   };
+  if (!state.is_admin && !state.demo) panel = "mappings";
   const rules = view === "rules";
+  const mapping = rules && panel === "mappings";
+  const focusedTab = document.activeElement?.dataset.panel;
   root.innerHTML =
     header() +
     `<main class="wrap">
  ${embedded ? `<div class="embedbar"><span>${state.demo ? "演示环境" : esc(state.user)}</span><button data-do="docs">API 文档</button>${state.demo ? "" : sharedSession ? '<span>· Sunstone 会话</span>' : '<button data-do="logout">退出控制台</button>'}</div>` : ""}
- <div class="heading"><div><h1>${headings[view]}</h1>${view !== "routers" ? picker() : ""}</div>
+ <div class="heading"><div><h1>${headings[view]}</h1>${mapping || view === "logs" || (rules && embedded) ? picker() : ""}</div>
  <div class="buttons"><button class="btn" data-do="refresh" aria-label="同步资源">${i("RefreshCw", 16)}<span>同步资源</span></button>
- ${rules && router ? `<button class="primary btn" data-do="new">${i("Plus")}新建隧道</button>` : ""}
+ ${mapping && router ? `<button class="primary btn" data-do="new">${i("Plus")}新建隧道</button>` : ""}
  </div></div><div id="error"></div>
- ${
-   !router && view !== "routers"
-     ? empty("没有可访问的虚拟路由器，请检查节点绑定和账号授权。")
-     : rules
-       ? topology() +
-         (!router.synced
-           ? `<div class="warning">${i("CircleAlert")}配置尚未确认，实际转发状态以路由器回报为准。</div>`
-           : "") +
-         table()
-       : view === "routers"
-         ? routerList()
-         : logs()
- }
+ ${rules ? workspace() : view === "routers" ? routerList() : router ? logs() : empty("没有可访问的虚拟路由器。")}
  <footer>OpenNebula ${esc(router?.version)} <span>·</span> 内网穿透控制台${state.demo ? " <span>·</span> 演示模式不会开放公网端口" : ""}</footer></main>`;
-  if (rules && router) {
+  if (rules && focusedTab) $("#tab-" + panel)?.focus({ preventScroll: true });
+  if (mapping && router) {
     $("#search").oninput = (e) => {
       query = e.target.value;
       page = 1;
@@ -306,7 +414,8 @@ function modal(title, content, submit = "", fn = null, danger = false) {
       await fn(new FormData(e.target));
       dialog.close();
     } catch (err) {
-      dialog.querySelector(".formError").textContent = err.message;
+      const error = dialog.querySelector(".formError");
+      if (error) error.textContent = err.message;
     } finally {
       busy = false;
       if (btn) btn.disabled = false;
@@ -420,6 +529,7 @@ function docs() {
     `<p>以下路径相对于控制台根目录。写请求需要 <code>X-One-Tunnel: 1</code> 和 JSON 请求体。</p>
  <code>POST api/session?api_token=true</code><p>提交 username 和 token，使用返回的 bearer 作为 Bearer 会话凭证。演示环境无需登录。</p>
  <code>GET api/state</code><p>查询授权路由器、网卡、隧道和最近 200 条操作记录。</p>
+ ${state.is_admin ? `<code>PUT / DELETE api/routers/${router?.id ?? "{rid}"}/frp-host?version=…</code><p>管理员可更新 frps 地址、控制端口和 Token，或恢复路由器本地配置。</p>` : ""}
  <code>POST api/routers/${router?.id ?? "{rid}"}/tunnels</code><p>创建隧道。更新、启停、删除分别使用 PUT、PATCH、DELETE，在路径后追加 /{id}?version={version}。</p>
  <a class="link" target="_blank" rel="noopener" href="api/openapi.json">查看 OpenAPI JSON ${i("ExternalLink", 15)}</a>`,
   );
@@ -441,6 +551,8 @@ async function mutate(t, method, data, message) {
 }
 async function action(a, t, btn) {
   switch (a) {
+    case "host-auth":
+      return hostAuth(state.routers.find((r) => r.id === Number(btn.dataset.host)));
     case "new":
       return form();
     case "details":
@@ -530,10 +642,16 @@ document.addEventListener("click", async (e) => {
     $("#account").hidden = true;
   if (!btn || busy) return;
   const d = btn.dataset;
+  if (d.panel) return selectPanel(d.panel);
   if (d.view || d.rid) {
     view = d.view || "rules";
-    if (d.rid) rid = d.rid;
+    panel = "mappings";
+    if (d.rid) {
+      rid = Number(d.rid);
+      router = state.routers.find((r) => r.id === rid);
+    }
     reset();
+    render();
     await load();
   }
   if (d.tab) {
@@ -553,6 +671,24 @@ document.addEventListener("click", async (e) => {
       toast(err.message, true);
     }
   }
+});
+dialog.addEventListener("cancel", (e) => {
+  if (busy) e.preventDefault();
+});
+dialog.addEventListener("close", () => {
+  if (!dialog.open) dialog.replaceChildren();
+});
+document.addEventListener("keydown", (e) => {
+  if (!e.target.dataset?.panel || busy) return;
+  const index = panels.findIndex(([key]) => key === panel);
+  const n = panels.length;
+  const next = {
+    ArrowLeft: (index + n - 1) % n, ArrowRight: (index + 1) % n,
+    Home: 0, End: n - 1,
+  }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  selectPanel(panels[next][0]);
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "router") {

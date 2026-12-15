@@ -76,7 +76,7 @@ def proxy_name(rid, tid):
     return f"one-{rid}-{tid}"
 
 
-def plan(r, rows):
+def plan(r, rows, frp_host=None):
     proxies = []
     for rule in rows:
         if not rule["enabled"] or not usable(r, rule):
@@ -98,5 +98,8 @@ def plan(r, rows):
         "router_id": r["id"],
         "member_id": r["member_id"],
     }
+    if frp_host:
+        # Only the credential version and pinned control port enter the revision.
+        payload["frp_host"] = frp_host
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return dict(revision=digest, **payload)

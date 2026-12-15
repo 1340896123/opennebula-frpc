@@ -62,7 +62,7 @@ class RealFRP(Fixture, unittest.TestCase):
                 "-subj",
                 "/CN=test.example.com",
                 "-addext",
-                "subjectAltName=IP:127.0.0.1,DNS:test.example.com",
+                "subjectAltName=IP:127.0.0.1,IP:127.0.0.2,DNS:test.example.com",
                 "-out",
                 ca,
                 "-keyout",
@@ -210,6 +210,41 @@ log.level = "warn"
             )
             with self.assertRaises(OSError):
                 socket.create_connection((loop, remote), timeout=1)
+
+            # Switch to a second real frps with a different address, port and token.
+            self.gid = 0
+            alt = "127.0.0.2"
+            with socket.socket() as s:
+                s.bind((alt, 0))
+                alt_port = s.getsockname()[1]
+            alt_secret = self.dir / "other.secret"
+            alt_secret.write_text(secrets.token_hex(32))
+            other_config = self.dir / "other.toml"
+            other_config.write_text(
+                config.read_text().replace(loop, alt)
+                .replace(f"bindPort = {frp}", f"bindPort = {alt_port}")
+                .replace(str(secret), str(alt_secret))
+            )
+            second = subprocess.Popen([bins / "frps", "-c", other_config])
+            self.addCleanup(second.wait, 5)
+            self.addCleanup(second.terminate)
+            host_path = "/api/routers/12/frp-host?version="
+            body = dict(
+                server=alt, server_port=alt_port, member_id=2,
+                token=alt_secret.read_text(),
+            )
+            self.client.put(host_path + "0", json=body).raise_for_status()
+            sync()
+            self.assertNotEqual(agent.proc.pid, pid)
+            self.assertEqual(client.get(f"http://{alt}:{other}/").text, "test-vm-response")
+            self.assertNotIn(body["token"], agent.path.read_text())
+            self.assertEqual(agent.managed_file.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(OSError):
+                socket.create_connection((loop, other), timeout=1)
+            self.client.delete(host_path + "1").raise_for_status()
+            sync()
+            self.assertFalse(agent.managed_file.exists())
+            self.assertEqual(client.get(f"http://{loop}:{other}/").text, "test-vm-response")
         self.ip = "10.0.0.99" if ip != "10.0.0.99" else "10.0.0.98"
         self.client.get("/api/state?refresh=true")
         agent.tick()
