@@ -15,7 +15,6 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from . import db
 
-
 UPDATE_ACTION = "更新 FRP 主机"
 RESET_ACTION = "恢复本地主机"
 

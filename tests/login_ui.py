@@ -1,4 +1,5 @@
 import os
+import shutil
 import socket
 import threading
 import unittest
@@ -30,6 +31,7 @@ class Live(Fixture, unittest.TestCase):
             thread.start()
             b = p.chromium.launch(
                 executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+                or shutil.which("chromium")
             )
             t = b.new_page()
             t.set_default_timeout(4000)

@@ -14,19 +14,21 @@
 
 ## 复测
 
-先安装 requirements.txt。默认单元测试运行四项 API 测试及八项首次接入检查测试。后者使用模拟 CLI 输出和临时 TOML 文件。设置 FRP_DIR 和 TEST_VM_IP 后，额外运行真实 FRP 转发测试。仅在隔离测试机执行，TEST_VM_IP 必须是本机拥有的 RFC1918 IPv4 地址。FRP_DIR 应含同一版本的 frpc 与 frps。测试临时在本机私网地址监听无敏感数据的响应服务。还需要 openssl、可用临时端口与可写项目目录。
+先安装 requirements.txt。默认单元测试覆盖隧道、主机管理、会话和首次接入检查。设置 FRP_DIR 和 TEST_VM_IP 后，额外运行真实 FRP 转发测试。仅在隔离测试机执行，TEST_VM_IP 必须是本机拥有的 RFC1918 IPv4 地址。FRP_DIR 应含同一版本的 frpc 与 frps。测试临时在本机私网地址监听无敏感数据的响应服务。还需要 openssl、可用临时端口与可写项目目录。
 
 ```sh
 python3 -m unittest discover -v
 FRP_DIR=/path/to/frp_0.72.1_linux_amd64 TEST_VM_IP=10.24.0.11 python3 -m unittest tests.test_frp -v
 ```
 
-可选 UI 测试需要 Python Playwright 和 Chromium。登录测试默认使用 /usr/bin/chromium。
+可选 UI 测试需要 Python Playwright 和 Chromium。登录测试可用 PLAYWRIGHT_CHROMIUM_EXECUTABLE 指定已有的 Chromium。
 
 ```sh
 python3 -m pip install playwright
+python3 -m playwright install chromium --only-shell
 python3 -m tests.ui
 python3 -m tests.login_ui
+python3 -m tests.sso_ui
 ```
 
 ## 上游资料

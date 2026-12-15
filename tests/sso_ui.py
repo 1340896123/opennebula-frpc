@@ -95,6 +95,9 @@ class SharedSessionBrowser(SSOFixture, unittest.TestCase):
             screenshot("sso-standalone-fixture.png")
             host_tab = page.get_by_role("tab", name="主机信息列表")
             expect(host_tab).to_have_count(0)
+            for width in (320, 360, 390, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertLessEqual(page.evaluate("document.body.scrollWidth"), width)
             self.groups = ["7", "0"]
             page.reload()
             host_tab.click()

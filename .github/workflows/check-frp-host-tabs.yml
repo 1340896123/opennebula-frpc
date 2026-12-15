@@ -20,6 +20,7 @@ jobs:
           .venv/bin/pip install -q -r requirements.txt playwright ruff
           .venv/bin/ruff check console tests router
       - name: Controller and permissions
+        if: success() || failure()
         run: .venv/bin/python -m unittest discover -v
       - name: Verify live frps switching and forwarding
         if: success() || failure()
@@ -43,6 +44,7 @@ jobs:
           .venv/bin/python -m tests.login_ui
           SSO_UI_ARTIFACT_DIR="$RUNNER_TEMP/ui" .venv/bin/python -m tests.sso_ui
       - name: Inspect public test UI (blank credential field)
+        if: success() || failure()
         run: |
           for view in admin-hosts admin-host-form; do
             echo "Preview-$view"

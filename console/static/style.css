@@ -1603,6 +1603,12 @@ dd {
   grid-template-columns: minmax(0, 1fr) 108px;
   gap: 12px;
 }
+@media (max-width: 500px) {
+  .heading > div:first-child {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 390px) {
   .hostEndpoint {
     grid-template-columns: 1fr;
