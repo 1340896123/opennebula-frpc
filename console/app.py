@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import db
+from . import db, hosts
 from .demo import Demo
 from .fireedge import COOKIE as FIREEDGE_COOKIE
 from .fireedge import FireEdgeSession
@@ -36,6 +36,8 @@ class Switch(BaseModel):
 
 class Report(BaseModel):
     member_id: int
+    server: str | None = Field(default=None, max_length=253)
+    server_port: int | None = Field(default=None, ge=1, le=65535, strict=True)
     version: str = Field(max_length=32, pattern=r"^[0-9a-zA-Z.+-]*$")
     revision: str = Field(default="", max_length=64)
     status: dict[str, Literal["running", "pending", "error"]] = Field(
@@ -60,6 +62,7 @@ def create_app(config=None):
         openapi_url="/api/openapi.json",
     )
     sessions, mutex = {}, Lock()
+    policies = {p["id"]: p for p in source.cfg["routers"]}
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -80,6 +83,8 @@ def create_app(config=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
+        if request.url.path.endswith("/frp-host"):
+            return JSONResponse({"detail": "请填写有效的域名或 IPv4 地址、控制端口和非空 Token"}, 422)
         return JSONResponse(
             {"detail": "请求参数不正确，请检查名称、协议和端口范围"}, 422
         )
@@ -109,7 +114,7 @@ def create_app(config=None):
 
     def identity(req: Request):
         if demo:
-            return 0, "oneadmin"
+            return 0, "oneadmin", False
         if shared_session:
             return shared_session.identity(req.cookies.get(FIREEDGE_COOKIE))
         with mutex:
@@ -120,9 +125,7 @@ def create_app(config=None):
         return source.identity(entry[1])
 
     def allowed(uid, rid):
-        return any(
-            p["id"] == rid and uid in p["operators"] for p in source.cfg["routers"]
-        )
+        return rid in policies and uid in policies[rid]["operators"]
 
     def router(user, rid, force=True):
         if not allowed(user[0], rid):
@@ -139,7 +142,7 @@ def create_app(config=None):
         if demo:
             raise HTTPException(403, "演示环境无需登录")
         auth = data.username + ":" + data.token.get_secret_value()
-        uid, name = source.identity(auth)
+        uid, name, _ = source.identity(auth)
         token = secrets.token_urlsafe(32)
         with mutex:
             now = time.time()
@@ -187,10 +190,19 @@ def create_app(config=None):
                 online = demo or (
                     time.time() - last < 25 and rep.get("member_id") == r["member_id"]
                 )
+                host = hosts.current(conn, rid)
+                local_port = (
+                    rep.get("server_port")
+                    if rep.get("member_id") == r["member_id"]
+                    and rep.get("server") == r["server"]
+                    else None
+                )
+                managed = hosts.metadata(host)
+                r = hosts.effective(r, host)
                 applied = demo or (
                     online
                     and not rep.get("error")
-                    and rep.get("revision") == plan(r, rows)["revision"]
+                    and rep.get("revision") == plan(r, rows, managed)["revision"]
                 )
                 names = {v["vm_id"]: v["name"] for v in r["targets"]}
                 for row in rows:
@@ -212,6 +224,8 @@ def create_app(config=None):
                             )
                     elif not online:
                         status, msg = "error", "路由器代理离线，实际转发状态未知"
+                    elif rep["error"] == "credentials":
+                        status, msg = "error", "FRP 认证配置无法下发，请检查主机信息"
                     elif rep["error"]:
                         status, msg = (
                             "error",
@@ -236,6 +250,14 @@ def create_app(config=None):
                 routers.append(
                     dict(
                         **r,
+                        frp_host=dict(
+                            server_port=host["server_port"] or local_port,
+                            local_server=policies[rid].get("server", r["server"]),
+                            local_port=local_port,
+                            version=host["version"],
+                            managed=managed is not None,
+                            error=rep.get("error") == "credentials",
+                        ) if user[2] or demo else None,
                         rules=rows,
                         events=events,
                         online=online,
@@ -247,29 +269,49 @@ def create_app(config=None):
         return dict(
             user=user[1],
             uid=user[0],
+            is_admin=user[2],
             demo=demo,
             download=bool(demo and cfg.get("download")),
             routers=routers,
         )
 
+    def change_host(user, rid, version, data):
+        if demo or not user[2]:
+            raise HTTPException(403, "仅 OpenNebula 管理员可维护 FRP 主机")
+        router(user, rid)
+        policy = policies[rid]
+        with store.connect(True) as conn:
+            return hosts.save(conn, cfg, policy, version, user[1], data)
+
+    @app.put("/api/routers/{rid}/frp-host")
+    def set_host(rid: int, version: int, data: hosts.HostUpdate, user=Depends(identity)):
+        return change_host(user, rid, version, data)
+
+    @app.delete("/api/routers/{rid}/frp-host")
+    def reset_host(rid: int, version: int, user=Depends(identity)):
+        return change_host(user, rid, version, None)
+
     @app.post("/api/routers/{rid}/tunnels", status_code=201)
     def create(rid: int, data: Rule, user=Depends(identity)):
         r = router(user, rid)
-        row = validate(r, data)
         with store.connect(True) as conn:
+            r = hosts.effective(r, hosts.current(conn, rid))
+            row = validate(r, data)
             return db.save(conn, r, row, user[1])
 
     @app.put("/api/routers/{rid}/tunnels/{tid}")
     def update(rid: int, tid: int, version: int, data: Rule, user=Depends(identity)):
         r = router(user, rid)
-        row = validate(r, data)
         with store.connect(True) as conn:
+            r = hosts.effective(r, hosts.current(conn, rid))
+            row = validate(r, data)
             return db.save(conn, r, row, user[1], db.current(conn, rid, tid, version))
 
     @app.patch("/api/routers/{rid}/tunnels/{tid}")
     def switch(rid: int, tid: int, version: int, data: Switch, user=Depends(identity)):
         r = router(user, rid)
         with store.connect(True) as conn:
+            r = hosts.effective(r, hosts.current(conn, rid))
             old = db.current(conn, rid, tid, version)
             if data.enabled and not usable(r, old):
                 raise HTTPException(409, "目标已失效，请重新选择网卡")
@@ -281,6 +323,7 @@ def create_app(config=None):
     def remove(rid: int, tid: int, version: int, user=Depends(identity)):
         r = router(user, rid)
         with store.connect(True) as conn:
+            r = hosts.effective(r, hosts.current(conn, rid))
             old = db.current(conn, rid, tid, version)
             conn.execute("DELETE FROM tunnels WHERE id=?", (tid,))
             db.log(conn, rid, user[1], "删除", old, r)
@@ -290,7 +333,7 @@ def create_app(config=None):
     def sync(rid: int, data: Report, request: Request):
         header = request.headers.get("authorization", "")
         digest = hashlib.sha256(header[7:].encode()).hexdigest()
-        policy = next((x for x in source.cfg["routers"] if x["id"] == rid), None)
+        policy = policies.get(rid)
         if (
             demo
             or not policy
@@ -303,10 +346,27 @@ def create_app(config=None):
         if not r:
             raise HTTPException(403, "路由器绑定已失效")
         with store.connect(True) as conn:
+            report = data.model_dump()
+            host = hosts.current(conn, rid)
+            managed = hosts.metadata(host)
+            r = hosts.effective(r, host)
+            spec = plan(r, db.rules(conn, rid), managed)
+            if managed:
+                try:
+                    if data.server_port is None or not data.server:
+                        raise ValueError("Agent upgrade required")
+                    token = hosts.decrypt(cfg, policy, host)
+                except ValueError:
+                    # Persist the failed heartbeat. A 403 also stops stale forwarding.
+                    report["error"] = "credentials"
+                    spec = JSONResponse({"detail": "FRP 认证配置无法下发"}, 403)
+                else:
+                    if spec["proxies"] and (data.revision != spec["revision"] or data.error):
+                        spec["frps_token"] = token
             conn.execute(
                 "INSERT OR REPLACE INTO agent VALUES(?,?,?)",
-                (rid, int(time.time()), data.model_dump_json()),
+                (rid, int(time.time()), json.dumps(report)),
             )
-            return plan(r, db.rules(conn, rid))
+            return spec
 
     return app

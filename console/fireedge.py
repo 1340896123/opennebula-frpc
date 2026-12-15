@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import HTTPException
 
+from .inventory import is_admin
+
 COOKIE = "FireedgeToken"
 
 
@@ -77,4 +79,6 @@ class FireEdgeSession:
             raise HTTPException(401, "Sunstone 账号已停用")
         if not any(uid in policy["operators"] for policy in self.cfg["routers"]):
             raise HTTPException(403, "此账号没有已授权的虚拟路由器")
-        return uid, name
+        groups = user.get("GROUPS")
+        ids = groups.get("ID") if isinstance(groups, dict) else None
+        return uid, name, is_admin(uid, user.get("GID"), ids)

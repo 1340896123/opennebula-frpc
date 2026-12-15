@@ -36,6 +36,16 @@ def check():
 
             t.goto(base)
             expect(find("tbody tr")).to_have_count(8)
+            hosts = t.get_by_role("tab", name="主机信息列表")
+            mappings = t.get_by_role("tab", name="内网映射列表")
+            hosts.click()
+            expect(find(".hosts tbody tr")).to_have_count(2)
+            for width in [1440, 1024, 820, 650, 390, 360, 320]:
+                t.set_viewport_size(dict(width=width, height=900))
+                assert t.evaluate("document.body.scrollWidth") <= width, width
+            t.set_viewport_size(dict(width=1440, height=900))
+            hosts.press("ArrowRight")
+            expect(mappings).to_have_attribute("aria-selected", "true")
             click("新建隧道")
             find("input[name=name]").fill("UI 测试")
             find("select[name=target]").select_option("0")
@@ -84,6 +94,11 @@ def check():
             t.goto(base + "?embed=1&router=18")
             expect(find("tbody tr")).to_have_count(1)
             expect(find("header")).not_to_be_visible()
+            hosts.click()
+            expect(find(".hosts tbody tr")).to_have_count(1)
+            expect(find(".hosts")).to_contain_text("vr-test-02")
+            find(".hosts [data-rid]").click()
+            expect(mappings).to_have_attribute("aria-selected", "true")
             click("新建隧道")
             expect(find("dialog")).to_be_visible()
             assert not errors, errors

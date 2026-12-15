@@ -47,6 +47,7 @@ class SSOFixture(Fixture):
                     "data": {
                         "USER": {
                             "ID": owner.user_id,
+                            "GROUPS": {"ID": getattr(owner, "groups", ["7"])},
                             "NAME": "operator",
                             "ENABLED": owner.enabled,
                         }
@@ -125,6 +126,23 @@ class SSOTests(SSOFixture, unittest.TestCase):
         result = self.client.get("/api/state")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["uid"], 0)
+
+    def test_host_admin_checked_on_every_request(self):
+        path = "/api/routers/12/frp-host?version=0"
+        host = dict(server="edge.example.com", server_port=7000, member_id=2, token="secret")
+        for groups in (["7"], [False], ["10"], {"0": True}):
+            self.groups = groups
+            self.assertEqual(self.client.put(path, json=host).status_code, 403)
+        self.groups = ["7", "0"]
+        self.assertTrue(self.client.get("/api/state").json()["is_admin"])
+        self.assertEqual(self.client.put(path, json=host).status_code, 200)
+        self.groups = ["7"]
+        self.assertEqual(self.client.delete(path[:-1] + "1").status_code, 403)
+        self.assertIsNone(self.state()["frp_host"])
+        self.user_id = "0"
+        self.assertEqual(self.client.delete(path[:-1] + "1").status_code, 403)
+        self.cfg["routers"][0]["operators"] = [0]
+        self.assertEqual(self.client.delete(path[:-1] + "1").status_code, 200)
 
     def test_no_separate_login_or_logout(self):
         self.assertEqual(self.client.post("/api/session", json=AUTH).status_code, 403)

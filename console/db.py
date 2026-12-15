@@ -21,6 +21,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS audit (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER, ts INTEGER, actor TEXT,
                 action TEXT, name TEXT, detail TEXT);
+            CREATE TABLE IF NOT EXISTS frp_hosts (
+                rid INTEGER PRIMARY KEY, version INTEGER NOT NULL,
+                server TEXT, server_port INTEGER, secret BLOB);
             CREATE TABLE IF NOT EXISTS agent (
                 rid INTEGER PRIMARY KEY, ts INTEGER, data TEXT);
             """)
@@ -75,9 +78,33 @@ def log(db, rid, actor, action, rule, r):
     )
 
 
+def binding_for(r, row):
+    return f"{row['protocol']}://{public(r, row)}"
+
+
+def rebind(db, router, server):
+    """Move existing reservations in the host transaction, including disabled ones."""
+    if router["server"] == server:
+        return
+    updated = {**router, "server": server}
+    for rule in rules(db, router["id"]):
+        if rule["server"] != router["server"]:
+            continue  # Don't reactivate rules invalidated by an external policy change.
+        tid = rule.pop("id")
+        rule.pop("version")
+        rule["server"] = server
+        try:
+            db.execute(
+                "UPDATE tunnels SET binding=?, data=?, version=version+1 WHERE id=?",
+                (binding_for(updated, rule), json.dumps(rule), tid),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "目标主机存在重复的公网入口，未更改主机和映射") from None
+
+
 def save(db, r, row, actor, old=None):
     rid = r["id"]
-    binding = f"{row['protocol']}://{public(r, row)}"
+    binding = binding_for(r, row)
     args = (row["name"], binding, json.dumps(row))
     try:
         if old:

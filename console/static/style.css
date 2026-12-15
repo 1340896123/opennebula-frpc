@@ -1460,3 +1460,147 @@ dd {
     flex-direction: column;
   }
 }
+
+.workspaceTabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 20px;
+  border-radius: 11px;
+  width: fit-content;
+  max-width: 100%;
+  background: #e7eef8;
+}
+.workspaceTabs button {
+  min-height: 36px;
+  padding: 0 18px;
+  border-radius: 8px;
+  color: #526681;
+  font-weight: 500;
+}
+.workspaceTabs button:hover {
+  color: var(--blue);
+}
+.workspaceTabs [aria-selected="true"] {
+  background: #fff;
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: 0 1px 4px #1738621a;
+}
+.hosts th:nth-child(1),
+.hosts td:first-child {
+  width: 26%;
+}
+.hosts th:nth-child(2) {
+  width: 20%;
+}
+.hosts th:nth-child(3) {
+  width: 15%;
+}
+.hosts th:nth-child(4) {
+  width: 14%;
+}
+.hosts th:nth-child(5) {
+  width: 10%;
+}
+.hosts th:nth-child(6) {
+  width: 15%;
+}
+.hosts td {
+  padding-block: 16px;
+}
+.hostName {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hostName > div {
+  min-width: 0;
+}
+.hosts small {
+  margin-top: 4px;
+}
+.hosts .btn {
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 13px;
+  min-height: 34px;
+}
+@media (max-width: 810px) {
+  .hosts,
+  .hosts tbody {
+    display: block;
+  }
+  .hosts thead {
+    display: none;
+  }
+  .hosts tr {
+    display: grid;
+    padding: 16px;
+    gap: 14px;
+  }
+  .hosts tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .hosts tr td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: auto;
+    width: 100%;
+    border: 0;
+    padding: 0;
+    gap: 12px;
+  }
+  .hosts td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .hosts td[data-label] > div {
+    text-align: right;
+  }
+  .hosts .status {
+    justify-content: flex-end;
+  }
+  .hosts .btn {
+    width: 100%;
+  }
+}
+@media (max-width: 590px) {
+  .workspaceTabs {
+    width: 100%;
+    margin-bottom: 14px;
+  }
+  .workspaceTabs button {
+    flex: 1;
+    font-size: 13px;
+    padding-inline: 4px;
+    gap: 5px;
+  }
+  .embedded .selector {
+    max-width: 24vw;
+    overflow-wrap: anywhere;
+  }
+}
+
+#hostFields {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+#hostFields:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+.hostEndpoint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  gap: 12px;
+}
+@media (max-width: 390px) {
+  .hostEndpoint {
+    grid-template-columns: 1fr;
+  }
+}
