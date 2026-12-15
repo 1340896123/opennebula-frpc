@@ -6,6 +6,7 @@ const param = new URLSearchParams(location.search);
 const embedded = param.get("embed") === "1";
 if (embedded) document.body.classList.add("embedded");
 let embedToken = "none";
+let sharedSession = false;
 let view = "rules",
   state,
   router,
@@ -62,8 +63,9 @@ function toast(text, bad = false) {
 async function api(path, method = "GET", data) {
   const res = await fetch("api/" + path, {
     method,
+    credentials: "same-origin",
     headers: {
-      ...(embedded ? { Authorization: "Bearer " + embedToken } : {}),
+      ...(embedded && !sharedSession ? { Authorization: "Bearer " + embedToken } : {}),
       "X-One-Tunnel": "1",
       "Content-Type": "application/json",
     },
@@ -102,6 +104,10 @@ function login() {
   router = null;
   embedToken = "none";
   dialog.close();
+  if (sharedSession) {
+    root.innerHTML = `<main id="login"><section class="card login">${brand}<h1>Sunstone 会话已失效</h1><p>控制台复用当前浏览器的 Sunstone 登录状态，无需单独登录。请确认已在同一地址登录 Sunstone，然后刷新本页。</p><a class="primary btn" href="/fireedge/sunstone" target="_top">前往 Sunstone</a></section></main>`;
+    return;
+  }
   root.innerHTML = `<main id="login"><form class="card login">${brand}<h1>登录内网穿透控制台</h1><label>OpenNebula 用户名<input name="username" autocomplete="username" required></label><label>登录令牌<input type="password" name="token" autocomplete="current-password" required></label><p>使用已授权账号的 OpenNebula 登录令牌。会话有效期为 1 小时。</p><div class="formError"></div><button class="primary btn" type="submit">登 录</button></form></main>`;
   $("#login form").onsubmit = async (e) => {
     e.preventDefault();
@@ -128,7 +134,7 @@ function header() {
  ${state.download ? `<a href="download" class="download" title="下载源码包">${i("Download", 16)}<span>下载源码</span></a>` : ""}
  <button data-do="docs" aria-label="API 文档">${i("BookOpen", 17)}<span>API 文档</span></button>
  <div class="account"><button data-do="account" aria-label="账号信息"><span class="avatar">${esc(state.user[0]?.toUpperCase())}</span><span>${esc(state.user)}</span>${i("ChevronDown", 14)}</button>
- <div id="account" class="popover" hidden><strong>${esc(state.user)} · #${state.uid}</strong><small>OpenNebula ${esc(router?.version || "")}</small>${state.demo ? "<small>演示数据仅用于试用</small>" : '<button data-do="logout">退出登录</button>'}</div></div>
+ <div id="account" class="popover" hidden><strong>${esc(state.user)} · #${state.uid}</strong><small>OpenNebula ${esc(router?.version || "")}</small>${state.demo ? "<small>演示数据仅用于试用</small>" : sharedSession ? '<small>复用 Sunstone 会话</small><a href="/fireedge/sunstone" target="_top">返回 Sunstone</a>' : '<button data-do="logout">退出登录</button>'}</div></div>
  </div></div></header>`;
 }
 function topology() {
@@ -159,7 +165,7 @@ function render() {
   root.innerHTML =
     header() +
     `<main class="wrap">
- ${embedded ? `<div class="embedbar"><span>${state.demo ? "演示环境" : esc(state.user)}</span><button data-do="docs">API 文档</button>${state.demo ? "" : '<button data-do="logout">退出控制台</button>'}</div>` : ""}
+ ${embedded ? `<div class="embedbar"><span>${state.demo ? "演示环境" : esc(state.user)}</span><button data-do="docs">API 文档</button>${state.demo ? "" : sharedSession ? '<span>· Sunstone 会话</span>' : '<button data-do="logout">退出控制台</button>'}</div>` : ""}
  <div class="heading"><div><h1>${headings[view]}</h1>${view !== "routers" ? picker() : ""}</div>
  <div class="buttons"><button class="btn" data-do="refresh" aria-label="同步资源">${i("RefreshCw", 16)}<span>同步资源</span></button>
  ${rules && router ? `<button class="primary btn" data-do="new">${i("Plus")}新建隧道</button>` : ""}
@@ -573,4 +579,13 @@ function paused() {
 setInterval(() => {
   if (!state?.demo && !paused()) load(false, true);
 }, 12000);
-load();
+async function bootstrap() {
+  try {
+    const auth = await api("auth");
+    sharedSession = auth.mode === "sunstone";
+    await load();
+  } catch (err) {
+    root.innerHTML = `<main>${empty(esc(err.message))}</main>`;
+  }
+}
+bootstrap();

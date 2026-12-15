@@ -4,8 +4,9 @@
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| POST | api/session?api_token=true | 用 username 和 token 建立一小时会话，返回 bearer 与 expires_in |
-| DELETE | api/session | 注销当前会话 |
+| GET | api/auth | 无需认证，返回认证模式 mode（independent 或 sunstone）及 login_url |
+| POST | api/session?api_token=true | 独立登录模式：用 username 和 token 建立一小时会话，返回 bearer 与 expires_in |
+| DELETE | api/session | 独立登录模式：注销当前控制台会话 |
 | GET | api/state | 返回 user、uid、demo 和已授权的 routers，附带 targets、rules、events 以及代理状态 |
 | GET | api/state?refresh=true | 强制从 OpenNebula 刷新资源 |
 | POST | api/routers/{rid}/tunnels | 新建，成功返回 201、隧道 id 和 version |
@@ -14,7 +15,13 @@
 | DELETE | api/routers/{rid}/tunnels/{tid}?version={version} | 删除规则并释放管理端的公网入口 |
 | POST | api/routers/{rid}/sync | 路由器专用。代理通过单独的 Bearer 密钥上报状态并拉取本路由器的代理列表 |
 
-## 从 Python 调用
+## Sunstone 会话复用
+
+设置顶层 `fireedge_session_url` 后，受保护接口复用同源浏览器现有的 HttpOnly `FireedgeToken` Cookie。控制器每次请求通过固定 FireEdge `user/info` 接口验证身份，再检查路由器操作员权限，不创建独立控制台会话。不要将 FireEdge JWT 直接作为 XML-RPC 凭证或控制台 Bearer 令牌。
+
+此模式下 `POST api/session` 返回 403，`DELETE api/session` 返回 409；登录和退出统一在 Sunstone 操作。原有独立控制台 Cookie 和 Bearer 不能绕过该模式。代理 `api/routers/{rid}/sync` 保持独立密钥认证，不受此设置影响。完整配置和限制见 [Sunstone 会话复用](sunstone-session.md)。
+
+## 从 Python 调用（独立登录模式）
 
 以下示例只读取并展示可用资源。把 base 换成实际 HTTPS 地址，令牌使用对应 OpenNebula 用户的有效登录令牌部分。若凭证为 username:token 格式，分开填写两部分。独立 UI 省略 api_token 查询参数，使用 Secure、HttpOnly、SameSite=Strict Cookie。
 

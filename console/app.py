@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field, SecretStr
 
 from . import db
 from .demo import Demo
+from .fireedge import COOKIE as FIREEDGE_COOKIE
+from .fireedge import FireEdgeSession
 from .inventory import Inventory
 from .rules import Rule, plan, proxy_name, public, usable, validate
 
@@ -47,6 +49,9 @@ def create_app(config=None):
     demo = cfg.get("demo") is True
     store = db.Store(cfg["database"], demo)
     source = Demo(store) if demo else Inventory(cfg)
+    shared_session = (
+        FireEdgeSession(cfg) if not demo and cfg.get("fireedge_session_url") else None
+    )
     app = FastAPI(
         title="OpenNebula 虚拟路由器 · 隧道 API",
         version="1.0.0",
@@ -95,9 +100,18 @@ def create_app(config=None):
         h = req.headers.get("authorization", "")
         return h[7:] if h.startswith("Bearer ") else req.cookies.get(COOKIE, "")
 
+    @app.get("/api/auth")
+    def auth_settings():
+        return {
+            "mode": "sunstone" if shared_session else "independent",
+            "login_url": "/fireedge/sunstone",
+        }
+
     def identity(req: Request):
         if demo:
             return 0, "oneadmin"
+        if shared_session:
+            return shared_session.identity(req.cookies.get(FIREEDGE_COOKIE))
         with mutex:
             entry = sessions.get(key(req))
             if not entry or entry[0] <= time.time():
@@ -120,6 +134,8 @@ def create_app(config=None):
 
     @app.post("/api/session")
     def login(data: Login, response: Response, api_token: bool = False):
+        if shared_session:
+            raise HTTPException(403, "已复用 Sunstone 会话，无需单独登录控制台")
         if demo:
             raise HTTPException(403, "演示环境无需登录")
         auth = data.username + ":" + data.token.get_secret_value()
@@ -147,6 +163,8 @@ def create_app(config=None):
 
     @app.delete("/api/session")
     def logout(req: Request, response: Response):
+        if shared_session:
+            raise HTTPException(409, "控制台与 Sunstone 共用会话，请在 Sunstone 退出登录")
         with mutex:
             sessions.pop(key(req), None)
         if not req.headers.get("authorization"):
