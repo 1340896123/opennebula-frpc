@@ -243,8 +243,10 @@ def create_app(config=None):
                 events = [
                     dict(row)
                     for row in conn.execute(
-                        "SELECT * FROM audit WHERE rid=? ORDER BY id DESC LIMIT 200",
-                        (rid,),
+                        "SELECT * FROM audit WHERE rid=? "
+                        "AND (? OR action NOT IN (?,?)) "
+                        "ORDER BY id DESC LIMIT 200",
+                        (rid, user[2], hosts.UPDATE_ACTION, hosts.RESET_ACTION),
                     )
                 ]
                 routers.append(

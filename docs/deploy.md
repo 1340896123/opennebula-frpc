@@ -33,7 +33,7 @@ tr -d '\r\n' < agent.key | sha256sum
 | frps.token | 路由器和对应公网节点的 /etc/one-tunnel/frps.token |
 | inventory.auth | 仅控制器的 /etc/one-tunnel/inventory.auth，单行 username:token |
 
-上述文件使用 root:onetunnel 和 0640。不要将密钥写入 URL、UI、模板属性或可共享镜像。使用单独 frps 实例隔离不同的租户信任域。掌握某一 frps 令牌的管理员可直接向该服务注册代理。
+上述文件使用 root:onetunnel 和 0640。不要将密钥写入 URL、模板属性或可共享镜像。仅通过 HTTPS 控制台的「编辑 FRP 主机」输入 frps Token。使用单独 frps 实例隔离不同的租户信任域。掌握某一 frps 令牌的管理员可直接向该服务注册代理。
 
 ## 2. 公网节点
 
@@ -70,7 +70,7 @@ install -m 0640 -g onetunnel deploy/controller.example.toml /etc/one-tunnel/cont
 | 配置键 | 取值 |
 | --- | --- |
 | id、member_id、owner | 路由器 ID、部署代理的成员 VM ID、二者的 UID |
-| operators | 有权登录并管理本路由器内所有规则的操作员 UID 列表 |
+| operators | 有权管理本路由器的操作员 UID。需要维护主机时也要列入管理员 UID |
 | vm_owners | 可以被选为目标的业务虚拟机 UID 列表 |
 | networks | VNet ID 的字符串到批准的 RFC1918 IPv4 CIDR 的映射 |
 | server | frps 域名或 IPv4，需与代理及 TLS 证书相符 |
@@ -118,6 +118,18 @@ install -m 0644 deploy/one-tunnel-vr.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now one-tunnel-vr
 ```
+
+<a id="frp-hosts"></a>
+
+### 在控制台维护 frps 主机
+
+1. 升级前备份数据库和配置。先替换各路由器的 `router/agent.py` 并重启 `one-tunnel-vr`。在控制器重新安装 `requirements.txt`，更新 `console` 后重启 `one-tunnel`。启动会自动建表。没有设置覆盖时仍用本地配置。老代理无法接收控制台配置，启用前须完成升级。
+2. 在对应路由器的 `operators` 中列入管理员 UID，例如 `[0, 7]`。管理员为 UID 0 或属于 oneadmin 组（组 ID 0）的用户，普通路由器操作员、资源所有者均不会因此获得主机编辑权限。两种登录模式使用相同规则。
+3. 打开「主机信息列表」→「编辑主机」，填写目标 frps 的域名或 IPv4、控制端口和对应 Token。每个路由器单独配置，其他路由器不受影响。服务端地址必须与证书 SAN 匹配，路由器需信任其 CA。此操作只改变 frpc 的连接目标，不修改 frps、DNS 或防火墙。
+4. 保存时，原主机上的映射连同停用记录一起迁移。入口冲突会取消整次操作。活动映射会随 frpc 重连短暂中断。点击映射数量检查注册状态，再验证实际流量。无活动映射时不启动 frpc，同步成功不代表已验证 Token。
+5. 如需回退，编辑主机时将配置来源选为「恢复路由器本地配置」。先检查控制器和代理的默认 server 一致，以及代理的 server_port 和 frps_token_file 仍有效。确认恢复同步后再降级软件。
+
+控制器将 Token 用 AES-256-GCM 加密保存到 SQLite。首次保存时默认在数据库路径后加 `.key` 生成独立的 32 字节二进制密钥（0600）。可通过顶层 `frp_key_file` 指定单独的受保护路径，按服务账号权限预置。密钥与数据库分开保管、备份和恢复。绑定的成员或代理密钥更换后须重新填写 Token。禁止记录请求体和同步响应体。代理仅在运行目录写入独立的 0600 令牌文件，停止转发时清理，保留原有本地令牌文件。
 
 ## 5. Sunstone 7.4.1 集成
 

@@ -199,7 +199,13 @@ function hostList() {
 function hostRow(r) {
   const auth = r.frp_host;
   const source = state.demo ? "演示环境" : auth.managed ? "控制台管理" : "路由器本地";
-  const sync = auth.error ? "认证配置无法下发" : r.synced ? "配置已同步" : "配置待同步";
+  const active = r.rules.filter((t) => t.enabled);
+  const running = active.filter((t) => t.status === "running").length;
+  const sync = auth.error ? "配置无法下发"
+    : !r.synced ? "配置待同步"
+    : !active.length ? "无启用映射"
+    : running === active.length ? "映射运行正常"
+    : `${running} / ${active.length} 条运行中`;
   return `<tr>
     <td><div class="hostName"><span class="symbol blue">${i("Server", 19)}</span>
       <div><strong>${esc(r.server)}</strong><small>${auth.server_port ? "控制端口 " + auth.server_port : "控制端口未上报"}</small></div></div></td>
@@ -256,16 +262,18 @@ function hostAuth(r) {
     },
   );
   const mode = $("#authMode");
-  if (mode) mode.onchange = () => {
-    const restore = mode.value === "local";
-    $("#hostFields input[type=password]").value = "";
-    $("#hostFields").disabled = $("#hostFields").hidden = restore;
-    $("#localHint").hidden = !restore;
-  };
+  if (mode) {
+    mode.onchange = () => {
+      const restore = mode.value === "local";
+      $("#hostFields input[type=password]").value = "";
+      $("#hostFields").disabled = $("#hostFields").hidden = restore;
+      $("#localHint").hidden = !restore;
+    };
+  }
 }
 function render() {
   const headings = {
-    rules: "内网穿透",
+    rules: state.is_admin || state.demo ? "内网穿透" : "内网映射列表",
     routers: "虚拟路由器",
     logs: "操作日志",
   };
@@ -406,7 +414,8 @@ function modal(title, content, submit = "", fn = null, danger = false) {
       await fn(new FormData(e.target));
       dialog.close();
     } catch (err) {
-      dialog.querySelector(".formError").textContent = err.message;
+      const error = dialog.querySelector(".formError");
+      if (error) error.textContent = err.message;
     } finally {
       busy = false;
       if (btn) btn.disabled = false;

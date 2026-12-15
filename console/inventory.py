@@ -184,6 +184,8 @@ class Inventory:
 
     def identity(self, session):
         user = ET.fromstring(self.rpc(session, "user.info", -1, False))
+        if user.findtext("ENABLED", "1") != "1":
+            raise HTTPException(401, "OpenNebula 账号已停用")
         uid = int(user.findtext("ID"))
         if not any(uid in r["operators"] for r in self.cfg["routers"]):
             raise HTTPException(403, "此账号没有已授权的虚拟路由器")

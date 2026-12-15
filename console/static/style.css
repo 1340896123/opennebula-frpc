@@ -1542,7 +1542,8 @@ dd {
   .hosts tr + tr {
     border-top: 1px solid var(--line);
   }
-  .hosts tr td {
+  .hosts tr td,
+  .hosts tr td:first-child {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1551,6 +1552,9 @@ dd {
     border: 0;
     padding: 0;
     gap: 12px;
+  }
+  .hosts .hostName {
+    width: 100%;
   }
   .hosts td[data-label]::before {
     content: attr(data-label);

@@ -6,6 +6,13 @@
 
 [首次创建路由器与复用已有 frps](docs/first-router.md) · [新建隧道界面](docs/create.png) · [部署与回滚](docs/deploy.md) · [REST API](docs/api.md) · [Sunstone 会话复用](docs/sunstone-session.md) · [验证记录](docs/verification.md)
 
+## 主机信息和内网映射
+
+- **主机信息列表**按虚拟路由器列出 frps 地址、控制端口、认证来源、同步状态和映射数量。管理员可以编辑地址、控制端口和 Token，或恢复路由器本地配置。点击映射数量进入对应列表。
+- **内网映射列表**默认打开，沿用现有新建、筛选、启停、编辑和删除功能。Sunstone 内嵌页只展示当前路由器。
+
+只有同时在该路由器 `operators` 中的 OpenNebula 管理员（UID 0 或 oneadmin 组成员）可以维护主机。普通操作员仅显示映射管理。升级时请先更新路由器代理，再安装控制台依赖并更新控制台，详见[主机配置与升级](docs/deploy.md#frp-hosts)。
+
 ## 在本机体验
 
 解压后在项目目录中用 Python 3.11 或更新版本运行。Linux、macOS 需要 Python 的 venv 模块。
@@ -14,7 +21,7 @@
 sh run-demo.sh
 ```
 
-打开 <http://127.0.0.1:3000/>。脚本创建 .venv 并安装依赖。演示模式使用本地 SQLite，包含两个模拟路由器和一条故意设置的端口冲突记录。可以自由编辑、筛选、启停和删除。该模式无需认证，不连接真实 OpenNebula 或 frps，不能用于生产。Ctrl+C 停止。
+打开 <http://127.0.0.1:3000/>。脚本创建 .venv 并安装依赖。演示模式使用本地 SQLite，包含两个模拟路由器和一条故意设置的端口冲突记录。可编辑、筛选、启停和删除演示映射。主机列表只读，不接收真实 Token。该模式无需认证，不连接真实 OpenNebula 或 frps，不能用于生产。Ctrl+C 停止。
 
 ## 结构与边界
 

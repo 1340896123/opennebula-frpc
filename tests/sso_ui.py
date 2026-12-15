@@ -101,11 +101,18 @@ class SharedSessionBrowser(SSOFixture, unittest.TestCase):
             page.get_by_role("button", name="编辑主机").click()
             page.locator("[name=server]").fill("edge.example.com")
             page.locator("[name=server_port]").fill("7400")
+            screenshot("admin-host-form.png")
+            for width in (320, 390, 820, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertTrue(page.locator("dialog").evaluate(
+                    "el => el.scrollWidth <= el.clientWidth"
+                ))
             page.locator("[name=frps_token]").fill("ui-test-secret")
             page.get_by_role("button", name="保存主机").click()
             expect(page.locator(".hosts")).to_contain_text("edge.example.com")
             expect(page.locator(".hosts")).to_contain_text("7400")
             expect(page.locator(".hosts")).to_contain_text("控制台管理")
+            screenshot("admin-hosts.png")
             page.get_by_role("button", name="编辑主机").click()
             expect(page.locator("[name=frps_token]")).to_have_value("")
             page.locator("#authMode").select_option("local")

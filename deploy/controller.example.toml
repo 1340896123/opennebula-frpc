@@ -4,6 +4,8 @@ endpoint = "http://127.0.0.1:2633/RPC2"
 auth_file = "/etc/one-tunnel/inventory.auth"
 database = "/var/lib/one-tunnel/live.sqlite3"
 cookie_path = "/one-tunnel/"
+# 管理员首次在 UI 保存 frps 主机时生成 32 字节密钥。可改为独立受保护的路径。
+# frp_key_file = "/var/lib/one-tunnel/live.sqlite3.key"
 
 # 可选：复用同源 Sunstone 的 HttpOnly 登录会话，不再单独登录控制台。
 # 必须放在所有 [[routers]] 之前；不设置时保留原有独立登录模式。
@@ -15,9 +17,11 @@ cookie_path = "/one-tunnel/"
 id = 12
 member_id = 72
 owner = 7
-operators = [7]
+# UID 0 管理主机与映射，普通操作员 7 仅管理映射。
+operators = [0, 7]
 vm_owners = [7]
 networks = { "24" = "10.24.0.0/24" }
+# 默认主机，恢复本地配置时须与 agent.toml 一致。
 server = "edge.example.com"
 port_min = 20000
 port_max = 29999

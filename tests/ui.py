@@ -43,6 +43,9 @@ def check():
             for width in [1440, 1024, 820, 650, 390, 360, 320]:
                 t.set_viewport_size(dict(width=width, height=900))
                 assert t.evaluate("document.body.scrollWidth") <= width, width
+                if width <= 650:
+                    name = find(".hostName").first.bounding_box()
+                    assert name["width"] > width * 0.7, (width, name)
             t.set_viewport_size(dict(width=1440, height=900))
             hosts.press("ArrowRight")
             expect(mappings).to_have_attribute("aria-selected", "true")

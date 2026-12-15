@@ -2,6 +2,7 @@ controller = "https://cloud.example.com/one-tunnel"
 router_id = 12
 member_id = 72
 agent_key_file = "/etc/one-tunnel/agent.key"
+# 本地默认值。控制台管理的主机使用单独的运行时文件，不会覆盖此文件。
 frps_token_file = "/etc/one-tunnel/frps.token"
 # 自签 CA 时启用，文件为签发服务证书的根 CA，须匹配服务域名
 # controller_ca = "/etc/one-tunnel/control-ca.pem"

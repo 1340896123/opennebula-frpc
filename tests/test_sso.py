@@ -139,6 +139,7 @@ class SSOTests(SSOFixture, unittest.TestCase):
         self.groups = ["7"]
         self.assertEqual(self.client.delete(path[:-1] + "1").status_code, 403)
         self.assertIsNone(self.state()["frp_host"])
+        self.assertEqual(self.state()["events"], [])
         self.user_id = "0"
         self.assertEqual(self.client.delete(path[:-1] + "1").status_code, 403)
         self.cfg["routers"][0]["operators"] = [0]

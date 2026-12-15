@@ -16,6 +16,10 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from . import db
 
 
+UPDATE_ACTION = "更新 FRP 主机"
+RESET_ACTION = "恢复本地主机"
+
+
 class HostUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     server: str = Field(min_length=1, max_length=253)
@@ -129,7 +133,7 @@ def save(conn, cfg, policy, version, actor, data):
     endpoint = f"{target}:{port}" if port else target
     conn.execute(
         "INSERT INTO audit(rid,ts,actor,action,name,detail) VALUES (?,?,?,?,?,?)",
-        (rid, int(time()), actor, "更新 FRP 主机" if sealed else "恢复本地主机",
+        (rid, int(time()), actor, UPDATE_ACTION if sealed else RESET_ACTION,
          endpoint, f"原主机 {previous['server']} · 配置版本 {version}"),
     )
     return {"version": version, "managed": server is not None}
